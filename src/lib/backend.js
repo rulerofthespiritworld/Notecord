@@ -5,11 +5,22 @@ import { BackendFailure, DecodeFailure } from "./errors.js";
 import { NotebookSchema, NoteSchema } from "./model.js";
 
 /**
+ * @typedef {Object} SettingsInput
+ * @property {string} location
+ * @property {string} folder
+ * @property {string} dateFormat
+ */
+
+/**
  * @typedef {Object} BackendApi
  * @property {() => Effect.Effect<import("./model.js").Notebook, BackendFailure | DecodeFailure>} bootstrap
- * @property {(content: string) => Effect.Effect<import("./model.js").Note, BackendFailure | DecodeFailure>} create
- * @property {(id: number, content: string) => Effect.Effect<import("./model.js").Note, BackendFailure | DecodeFailure>} update
+ * @property {(content: string, topic: string, stamp: string | null) => Effect.Effect<import("./model.js").Note, BackendFailure | DecodeFailure>} create
+ * @property {(topic: string, id: string, content: string) => Effect.Effect<import("./model.js").Note, BackendFailure | DecodeFailure>} update
+ * @property {(name: string) => Effect.Effect<import("./model.js").Notebook, BackendFailure | DecodeFailure>} openTopic
+ * @property {(topic: string) => Effect.Effect<import("./model.js").Note[], BackendFailure | DecodeFailure>} topicNotes
+ * @property {(input: SettingsInput) => Effect.Effect<import("./model.js").Notebook, BackendFailure | DecodeFailure>} saveSettings
  * @property {(content: string) => Effect.Effect<string, BackendFailure | DecodeFailure>} live
+ * @property {Effect.Effect<void, BackendFailure>} openFolder
  */
 
 export class Backend extends Context.Service()("Backend") {}
@@ -46,56 +57,70 @@ export function toFailure(cause) {
   });
 }
 
-/**
- * @param {Schema.Schema<unknown, unknown, never>} schema
- * @param {unknown} value
- */
+function timeoutFailure() {
+  return new BackendFailure({
+    code: "timeout",
+    message: "Notecord did not answer in time.",
+  });
+}
+
 const decode = (schema, value) =>
   Schema.decodeUnknownEffect(schema)(value).pipe(
     Effect.mapError((cause) => new DecodeFailure({ message: cause.message, cause }))
   );
 
-/**
- * @param {string} command
- * @param {Record<string, unknown>} [args]
- * @returns {Effect.Effect<unknown, BackendFailure>}
- */
 export const request = (command, args) =>
   Effect.tryPromise({
     try: () => invoke(command, args),
     catch: (cause) => toFailure(cause),
   }).pipe(
-    Effect.timeout(TIMEOUT),
-    Effect.catchTag("TimeoutError", () =>
-      Effect.fail(
-        new BackendFailure({
-          code: "timeout",
-          message: "Notecord did not answer in time.",
-        })
-      )
-    )
+    Effect.catchDefect((cause) => Effect.fail(toFailure(cause))),
+  Effect.timeout(TIMEOUT),
+    Effect.catchTag("TimeoutError", () => Effect.fail(timeoutFailure()))
   );
 
-export const TauriBackend = Layer.succeed(Backend, {
-  bootstrap: Effect.gen(function* () {
-    const raw = yield* request("bootstrap");
+function call(command, args) {
+  return Effect.gen(function* () {
+    const raw = yield* request(command, args);
     return yield* decode(NotebookSchema, raw);
-  }),
-  create: (content) =>
+  });
+}
+
+export const TauriBackend = Layer.succeed(Backend, {
+  bootstrap: call("bootstrap"),
+  create: (content, topic, stamp) =>
     Effect.gen(function* () {
-      const raw = yield* request("create_note", { content });
+      const raw = yield* request("create_note", { content, topic, stamp });
       return yield* decode(NoteSchema, raw);
     }),
-  update: (id, content) =>
+  update: (topic, id, content) =>
     Effect.gen(function* () {
-      const raw = yield* request("update_note", { id, content });
+      const raw = yield* request("update_note", { topic, id, content });
       return yield* decode(NoteSchema, raw);
+    }),
+  openTopic: (name) => call("open_topic", { name }),
+  topicNotes: (topic) =>
+    Effect.gen(function* () {
+      const raw = yield* request("topic_notes", { topic });
+      return yield* decode(Schema.Array(NoteSchema), raw);
+    }),
+  saveSettings: (input) =>
+    Effect.gen(function* () {
+      const raw = yield* request("save_settings", {
+        location: input.location,
+        folder: input.folder,
+        dateFormat: input.dateFormat,
+      });
+      return yield* decode(NotebookSchema, raw);
     }),
   live: (content) =>
     Effect.gen(function* () {
       const raw = yield* request("render_live", { content });
       return yield* decode(Schema.String, raw);
     }),
+  openFolder: Effect.gen(function* () {
+    yield* request("open_folder");
+  }),
 });
 
 const unavailable = () =>
@@ -110,7 +135,11 @@ export const UnavailableBackend = Layer.succeed(Backend, {
   bootstrap: unavailable(),
   create: unavailable,
   update: unavailable,
+  openTopic: unavailable,
+  topicNotes: unavailable,
+  saveSettings: unavailable,
   live: unavailable,
+  openFolder: unavailable,
 });
 
 export const platformBackend = isTauri() ? TauriBackend : UnavailableBackend;

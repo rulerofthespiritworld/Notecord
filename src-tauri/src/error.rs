@@ -7,9 +7,11 @@ pub enum AppError {
     #[error("note content cannot be empty")]
     EmptyContent,
     #[error("note {0} was not found")]
-    NotFound(u64),
+    NotFound(String),
     #[error("the notebook is busy")]
     Locked,
+    #[error("invalid notebook settings: {0}")]
+    InvalidSettings(String),
     #[error("could not read the notebook: {0}")]
     Read(String),
     #[error("could not write the notebook: {0}")]
@@ -24,6 +26,7 @@ impl AppError {
             Self::EmptyContent => "empty_content",
             Self::NotFound(_) => "not_found",
             Self::Locked => "locked",
+            Self::InvalidSettings(_) => "invalid_settings",
             Self::Read(_) => "read_failed",
             Self::Write(_) => "write_failed",
             Self::Decode(_) => "decode_failed",
@@ -49,14 +52,22 @@ mod tests {
 
     #[test]
     fn serializes_code_and_message() {
-        let value = serde_json::to_value(AppError::NotFound(7)).unwrap();
+        let value = serde_json::to_value(AppError::NotFound("abc".into())).unwrap();
         assert_eq!(value["code"], "not_found");
-        assert!(value["message"].as_str().unwrap().contains('7'));
+        assert!(value["message"].as_str().unwrap().contains("abc"));
     }
 
     #[test]
     fn empty_content_has_a_stable_code() {
         assert_eq!(AppError::EmptyContent.code(), "empty_content");
+    }
+
+    #[test]
+    fn settings_errors_have_a_stable_code() {
+        assert_eq!(
+            AppError::InvalidSettings("folder".into()).code(),
+            "invalid_settings"
+        );
     }
 
     #[test]

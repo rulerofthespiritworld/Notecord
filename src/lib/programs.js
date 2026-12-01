@@ -3,10 +3,6 @@ import { Effect } from "effect";
 import { Backend, RETRY } from "./backend.js";
 import { ValidationFailure } from "./errors.js";
 
-/**
- * @param {string} text
- * @returns {Effect.Effect<string, ValidationFailure>}
- */
 const requireContent = (text) => {
   const content = text.trim();
   if (!content) {
@@ -15,41 +11,57 @@ const requireContent = (text) => {
   return Effect.succeed(content);
 };
 
-/**
- * @returns {Effect.Effect<import("./model.js").Notebook, import("./errors.js").BackendFailure | import("./errors.js").DecodeFailure>}
- */
 export const loadNotebook = Effect.gen(function* () {
   const backend = yield* Backend;
   return yield* backend.bootstrap;
-}).pipe(Effect.retry(RETRY));
+});
 
-/**
- * @param {string} text
- * @returns {Effect.Effect<import("./model.js").Note, import("./errors.js").BackendFailure | import("./errors.js").DecodeFailure | ValidationFailure>}
- */
-export const createNote = (text) =>
+export const createNote = (text, topic = "", stamp = null) =>
   Effect.gen(function* () {
     const content = yield* requireContent(text);
     const backend = yield* Backend;
-    return yield* backend.create(content);
+    return yield* backend.create(content, topic, stamp);
   });
 
-/**
- * @param {number} id
- * @param {string} text
- * @returns {Effect.Effect<import("./model.js").Note, import("./errors.js").BackendFailure | import("./errors.js").DecodeFailure | ValidationFailure>}
- */
-export const updateNote = (id, text) =>
+export const updateNote = (topic, id, text) =>
   Effect.gen(function* () {
     const content = yield* requireContent(text);
     const backend = yield* Backend;
-    return yield* backend.update(id, content);
+    return yield* backend.update(topic, id, content);
   });
 
-/**
- * @param {string} text
- * @returns {Effect.Effect<string, import("./errors.js").BackendFailure | import("./errors.js").DecodeFailure>}
- */
+export const openTopic = (name) =>
+  Effect.gen(function* () {
+    const backend = yield* Backend;
+    return yield* backend.openTopic(name);
+  });
+
+export const topicNotes = (topic) =>
+  Effect.gen(function* () {
+    const backend = yield* Backend;
+    return yield* backend.topicNotes(topic);
+  });
+
+export const saveSettings = (input) =>
+  Effect.gen(function* () {
+    const folder = input.folder.trim();
+    const dateFormat = input.dateFormat.trim();
+    if (!folder) return Effect.fail(new ValidationFailure({ message: "Give your notebook a folder name." }));
+    if (!dateFormat) return Effect.fail(new ValidationFailure({ message: "Choose a date format." }));
+    const backend = yield* Backend;
+    return yield* backend.saveSettings({
+      location: input.location.trim(),
+      folder,
+      dateFormat,
+    });
+  });
+
+export const openFolder = () =>
+  Effect.gen(function* () {
+    const backend = yield* Backend;
+    return yield* backend.openFolder;
+  });
+
 export const preview = (text) =>
   Effect.gen(function* () {
     const backend = yield* Backend;

@@ -143,6 +143,23 @@ fn highlight(rest: &str) -> Option<(String, usize)> {
     Some((html, close + 2))
 }
 
+fn wikilink(rest: &str) -> Option<(String, usize)> {
+    let after = rest.strip_prefix("[[")?;
+    let end = after.find("]]")?;
+    let inner = after.get(..end)?;
+    let (target, label) = inner.split_once('|').unwrap_or((inner, inner));
+    let target = target.trim();
+    let label = label.trim();
+    if target.is_empty() || label.is_empty() || target.contains('[') || target.contains(']') {
+        return None;
+    }
+    let html = format!(
+        "<span class=\"mk-wikibracket\">[[</span><span class=\"mk-wikilink\">{}</span><span class=\"mk-wikibracket\">]]</span>",
+        inline(label)
+    );
+    Some((html, end + 4))
+}
+
 fn link(rest: &str) -> Option<(String, usize)> {
     let captures = link_pattern().captures(rest)?;
     let whole = captures.get(0)?;
@@ -169,6 +186,7 @@ fn inline(src: &str) -> String {
             .or_else(|| strike(rest))
             .or_else(|| italic(rest))
             .or_else(|| highlight(rest))
+            .or_else(|| wikilink(rest))
             .or_else(|| link(rest));
         if let Some((html, length)) = token {
             out.push_str(&html);
@@ -341,6 +359,33 @@ mod tests {
         let html = render("**bold `code`**");
         assert!(html.contains("<strong>"));
         assert!(html.contains("mk-code"));
+    }
+
+    #[test]
+    fn renders_wikilinks() {
+        let html = render("see [[John]] now");
+        assert!(html.contains("mk-wikilink\">John</span>"));
+        assert!(html.contains("mk-wikibracket\">[[</span>"));
+        assert!(html.contains("mk-wikibracket\">]]</span>"));
+    }
+
+    #[test]
+    fn renders_wikilink_aliases() {
+        let html = render("[[John|Johnny]]");
+        assert!(html.contains("mk-wikilink\">Johnny</span>"));
+    }
+
+    #[test]
+    fn leaves_unclosed_wikilinks_alone() {
+        assert_eq!(render("[[open"), "[[open");
+        assert_eq!(render("[[]]"), "[[]]");
+    }
+
+    #[test]
+    fn keeps_markdown_links_working() {
+        let html = render("[site](https://example.com)");
+        assert!(html.contains("mk-link"));
+        assert!(!html.contains("mk-wikilink"));
     }
 
     #[test]

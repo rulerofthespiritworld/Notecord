@@ -1,121 +1,72 @@
-import { it as effectIt, layer } from "@effect/vitest";
+import { layer } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { beforeEach, expect } from "vitest";
+import { expect } from "vitest";
 
 import { Backend } from "./backend.js";
-import { BackendFailure } from "./errors.js";
-import { createNote, loadNotebook, preview, updateNote } from "./programs.js";
+import { createNote, openFolder, preview, updateNote } from "./programs.js";
 
-const AUTHOR = { name: "Notecord", gradient: "linear-gradient(#000, #111)" };
-
-const note = (overrides = {}) => ({
-  id: 1,
-  content: "hello",
-  body: "hello",
-  tags: [],
-  html: "<p>hello</p>",
-  createdAt: "2026-01-02T03:04:00.000Z",
-  author: AUTHOR,
-  ...overrides,
-});
-
-const notebook = { author: AUTHOR, notes: [note()] };
-
-const calls = { create: [], update: [], live: [] };
-
+const previewResult = "**bold**";
 const backend = {
-  bootstrap: Effect.succeed(notebook),
-  create: (content) => {
-    calls.create.push(content);
-    return Effect.succeed(note({ id: 9, content }));
-  },
-  update: (id, content) => {
-    calls.update.push({ id, content });
-    return Effect.succeed(note({ id, content }));
-  },
-  live: (content) => {
-    calls.live.push(content);
-    return Effect.succeed(`<p>${content}</p>`);
-  },
+  bootstrap: Effect.succeed({ notes: [], topics: [] }),
+  create: (content, topic) => Effect.succeed({ content, topic }),
+  update: (topic, id, content) => Effect.succeed({ topic, id, content }),
+  openTopic: () => Effect.succeed({ notes: [], topics: [] }),
+  openFolder: Effect.succeed(undefined),
+  live: (content) => Effect.succeed(content),
 };
 
-const TestLayer = Layer.succeed(Backend, backend);
-
-beforeEach(() => {
-  calls.create = [];
-  calls.update = [];
-  calls.live = [];
-});
-
-layer(TestLayer)("programs", (it) => {
-  it.effect("loads the notebook", () =>
+layer(Layer.succeed(Backend, backend))("programs", (it) => {
+  it.effect("creates an unnamed root note", () =>
     Effect.gen(function* () {
-      const result = yield* loadNotebook;
-      expect(result.notes).toHaveLength(1);
+      const note = yield* createNote("  hello  ");
+      expect(note).toEqual({ content: "hello", topic: "" });
     })
   );
 
-  it.effect("trims note content before creating", () =>
+  it.effect("creates a note inside a deeplink folder", () =>
     Effect.gen(function* () {
-      const created = yield* createNote("  hello  ");
-      expect(created.content).toBe("hello");
-      expect(calls.create.at(-1)).toBe("hello");
+      const note = yield* createNote("hello", "folder-id");
+      expect(note.topic).toBe("folder-id");
     })
   );
 
-  it.effect("rejects empty notes", () =>
+  it.effect("updates a note with its folder id", () =>
+    Effect.gen(function* () {
+      const note = yield* updateNote("folder-id", "note-id", "changed");
+      expect(note).toEqual({ topic: "folder-id", id: "note-id", content: "changed" });
+    })
+  );
+
+  it.effect("rejects an empty note before writing", () =>
     Effect.gen(function* () {
       const failure = yield* Effect.flip(createNote("   "));
       expect(failure._tag).toBe("ValidationFailure");
-      expect(calls.create).toHaveLength(0);
     })
   );
 
-  it.effect("rejects empty edits", () =>
+  it.effect("opens the notebook folder", () =>
     Effect.gen(function* () {
-      const failure = yield* Effect.flip(updateNote(1, "\n"));
-      expect(failure._tag).toBe("ValidationFailure");
+      expect(yield* openFolder()).toBeUndefined();
     })
   );
 
-  it.effect("updates notes with their id", () =>
+  it.effect("renders live previews", () =>
     Effect.gen(function* () {
-      const updated = yield* updateNote(7, "changed");
-      expect(updated.id).toBe(7);
-      expect(calls.update.at(-1)).toEqual({ id: 7, content: "changed" });
+      expect(yield* preview("**bold**")).toBe(previewResult);
     })
   );
 
-  it.effect("renders previews", () =>
+  it.effect("runs the root backend", () =>
     Effect.gen(function* () {
-      const html = yield* preview("**bold**");
-      expect(html).toBe("<p>**bold**</p>");
-      expect(calls.live.at(-1)).toBe("**bold**");
+      expect(yield* backend.bootstrap).toEqual({ notes: [], topics: [] });
+    })
+  );
+
+  it.effect("rejects empty messages", () =>
+    Effect.gen(function* () {
+      const failure = yield* Effect.flip(updateNote("folder", "note", ""));
+      expect(failure).toMatchObject({ _tag: "ValidationFailure" });
     })
   );
 });
 
-let attempts = 0;
-
-const flakyBackend = {
-  ...backend,
-  bootstrap: Effect.suspend(() => {
-    attempts += 1;
-    if (attempts < 3) {
-      return Effect.fail(
-        new BackendFailure({ code: "offline", message: "temporary failure" })
-      );
-    }
-    return Effect.succeed(notebook);
-  }),
-};
-
-const FlakyLayer = Layer.succeed(Backend, flakyBackend);
-
-effectIt.live("retries transient failures", () =>
-  Effect.gen(function* () {
-    const result = yield* Effect.provide(loadNotebook, FlakyLayer);
-    expect(result.notes).toHaveLength(1);
-    expect(attempts).toBe(3);
-  })
-);

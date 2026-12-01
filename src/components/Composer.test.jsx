@@ -12,6 +12,7 @@ function Harness(props) {
       busy={props.busy ?? false}
       onInput={setValue}
       onSubmit={props.onSubmit}
+      placeholder={props.placeholder}
     />
   );
 }
@@ -58,5 +59,12 @@ describe("Composer", () => {
   it("disables send while busy", () => {
     render(() => <Harness initial="hello" busy onSubmit={() => {}} />);
     expect(screen.getByRole("button", { name: "Send note" })).toBeDisabled();
+  });
+
+  it("shows a custom placeholder", () => {
+    render(() => (
+      <Harness initial="" placeholder="write in Notes..." onSubmit={() => {}} />
+    ));
+    expect(screen.getByPlaceholderText("write in Notes...")).toBeInTheDocument();
   });
 });

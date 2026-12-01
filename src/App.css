@@ -8,6 +8,9 @@
   --scrollbar-track: #050505;
   --scrollbar-thumb: #262626;
   --scrollbar-thumb-hover: #3a3a3a;
+  --link: #7db4ff;
+  --link-dim: #5a708c;
+  --link-surface: rgba(125, 180, 255, 0.1);
 
   font-family: "gg sans", "Noto Sans", Inter, "Helvetica Neue", Helvetica, Arial, sans-serif;
   font-size: 16px;
@@ -52,13 +55,85 @@ button {
 
 
 .app {
-  display: flex;
-  flex-direction: column;
   height: 100dvh;
   background: var(--bg);
   overflow: hidden;
 }
 
+.app.splash {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+}
+
+.splash-error {
+  width: min(520px, 100%);
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg);
+}
+
+.topic-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex: 0 0 auto;
+  min-height: 52px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.topic-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.topic-back {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 5px;
+  color: #8a8a8a;
+}
+
+.topic-back:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-strong);
+}
+
+.topic-back .icon {
+  width: 17px;
+  height: 17px;
+}
+
+.topic-name {
+  overflow: hidden;
+  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topic-stamp {
+  flex: 0 0 auto;
+  color: #8a8a8a;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 
 .messages {
   flex: 1 1 auto;
@@ -235,6 +310,182 @@ button {
 
 .message a:hover {
   text-decoration-color: #ffffff;
+}
+
+.message a.wikilink {
+  color: var(--link);
+  text-decoration: none;
+}
+
+.wikilink-name {
+  text-decoration: underline;
+  text-decoration-color: rgba(125, 180, 255, 0.45);
+  text-underline-offset: 2px;
+}
+
+.wikilink-bracket {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: var(--link-surface);
+  color: var(--link-dim);
+  font-size: 0.92em;
+}
+
+.message a.wikilink:hover .wikilink-name {
+  text-decoration-color: var(--link);
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  color: #8a8a8a;
+}
+
+.icon-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-strong);
+}
+
+.icon-btn .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.modal-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  width: min(480px, 100%);
+  max-height: min(88vh, 640px);
+  padding: 18px;
+  border: 1px solid #272727;
+  border-radius: 12px;
+  background: #0a0a0a;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.modal-title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.modal-subtitle {
+  margin: 3px 0 0;
+  color: #6f6f6f;
+  font-size: 11px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.field-label {
+  color: #8d8d8d;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.field-input {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid #242424;
+  border-radius: 6px;
+  outline: none;
+  background: #050505;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  transition: border-color 0.15s ease;
+}
+
+.field-input:focus {
+  border-color: #3c3c3c;
+}
+
+.field-hint {
+  color: #5f5f5f;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.field-hint code,
+.path-value {
+  color: #9a9a9a;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+}
+
+.settings-path {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 9px;
+  border: 1px solid #1b1b1b;
+  border-radius: 6px;
+  background: #060606;
+}
+
+.path-value {
+  overflow-wrap: anywhere;
+  font-size: 10px;
+}
+
+.modal-error {
+  margin: 0;
+  color: #d0d0d0;
+  font-size: 11px;
+}
+
+.modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.modal-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.modal-actions .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.open-folder {
+  margin-right: auto;
 }
 
 
@@ -565,6 +816,20 @@ button {
   color: #555;
 }
 
+.mk-wikilink {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-color: rgba(125, 180, 255, 0.45);
+  text-underline-offset: 2px;
+}
+
+.mk-wikibracket {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: var(--link-surface);
+  color: var(--link-dim);
+}
+
 .mk-code {
   padding: 0 3px;
   border-radius: 3px;
@@ -790,6 +1055,7 @@ button {
     opacity: 0.65;
   }
 }
+
 
 @media (prefers-reduced-motion: reduce) {
   *,

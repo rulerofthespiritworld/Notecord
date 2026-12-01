@@ -7,6 +7,7 @@ use syntect::parsing::{SyntaxReference, SyntaxSet};
 
 use crate::html::{escape, escape_attr};
 use crate::tags;
+use crate::wiki;
 
 const ALIASES: &[(&str, &str)] = &[
     ("js", "JavaScript"),
@@ -43,6 +44,7 @@ pub struct Rendered {
     pub html: String,
     pub body: String,
     pub tags: Vec<String>,
+    pub links: Vec<String>,
 }
 
 fn syntaxes() -> &'static SyntaxSet {
@@ -127,6 +129,26 @@ fn autolink_html(label: &str) -> String {
     )
 }
 
+fn wikilink_html(link: &wiki::WikiLink) -> String {
+    format!(
+        "<a class=\"wikilink\" href=\"#note\" data-note=\"{}\"><span class=\"wikilink-bracket\">[[</span><span class=\"wikilink-name\">{}</span><span class=\"wikilink-bracket\">]]</span></a>",
+        escape_attr(&link.target),
+        escape(&link.label)
+    )
+}
+
+fn inline_events(text: &str) -> Vec<Event<'static>> {
+    let mut events = Vec::new();
+    let mut last = 0;
+    for link in wiki::find_in_text(text) {
+        events.extend(linkify(&text[last..link.start]));
+        events.push(Event::Html(wikilink_html(&link).into()));
+        last = link.end;
+    }
+    events.extend(linkify(&text[last..]));
+    events
+}
+
 fn linkify(text: &str) -> Vec<Event<'static>> {
     let matches: Vec<_> = url_pattern().find_iter(text).collect();
     if matches.is_empty() {
@@ -159,11 +181,29 @@ fn collect_code(parser: &mut Parser<'_>) -> String {
     source
 }
 
+fn flush_text<'a>(out: &mut Vec<Event<'a>>, text: &mut String, depth: u32) {
+    if text.is_empty() {
+        return;
+    }
+    let value = std::mem::take(text);
+    if depth == 0 {
+        out.extend(inline_events(&value));
+    } else {
+        out.push(Event::Text(value.into()));
+    }
+}
+
 fn transform<'a>(parser: Parser<'a>) -> Vec<Event<'a>> {
     let mut out = Vec::new();
     let mut inline_depth = 0_u32;
+    let mut text = String::new();
     let mut parser = parser;
     while let Some(event) = parser.next() {
+        if let Event::Text(chunk) = event {
+            text.push_str(&chunk);
+            continue;
+        }
+        flush_text(&mut out, &mut text, inline_depth);
         match event {
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
                 let source = collect_code(&mut parser);
@@ -183,10 +223,10 @@ fn transform<'a>(parser: Parser<'a>) -> Vec<Event<'a>> {
             }
             Event::Html(text) | Event::InlineHtml(text) => out.push(Event::Text(text)),
             Event::SoftBreak => out.push(Event::HardBreak),
-            Event::Text(text) if inline_depth == 0 => out.extend(linkify(&text)),
             other => out.push(other),
         }
     }
+    flush_text(&mut out, &mut text, inline_depth);
     out
 }
 
@@ -219,6 +259,7 @@ pub fn render(markdown: &str) -> Rendered {
         html: render_html(&tagged.body),
         body: tagged.body,
         tags: tagged.tags,
+        links: wiki::targets(markdown),
     }
 }
 
@@ -332,6 +373,56 @@ mod tests {
         assert_eq!(rendered.tags, vec!["tag"]);
         assert_eq!(rendered.body, "hello");
         assert!(rendered.html.contains("<p>hello</p>"));
+    }
+
+    #[test]
+    fn renders_wikilinks() {
+        let html = render_html("see [[John]] now");
+        assert!(html.contains("class=\"wikilink\""));
+        assert!(html.contains("data-note=\"John\""));
+        assert!(html.contains("wikilink-name\">John</span>"));
+        assert!(html.contains("[[</span>"));
+        assert!(!html.contains("target=\"_blank\""));
+    }
+
+    #[test]
+    fn renders_wikilink_aliases() {
+        let html = render_html("[[John|Johnny]]");
+        assert!(html.contains("data-note=\"John\""));
+        assert!(html.contains("wikilink-name\">Johnny</span>"));
+    }
+
+    #[test]
+    fn escapes_wikilink_attributes() {
+        let html = render_html("[[a\"b]]");
+        assert!(html.contains("data-note=\"a&quot;b\""));
+        assert!(!html.contains("<script>"));
+    }
+
+    #[test]
+    fn does_not_wikilink_inside_code() {
+        let html = render_html("`[[John]]`\n\n```\n[[Jane]]\n```");
+        assert!(!html.contains("class=\"wikilink\""));
+        assert!(html.contains("[[John]]"));
+    }
+
+    #[test]
+    fn does_not_wikilink_inside_links() {
+        let html = render_html("[see [[John]]](https://example.com)");
+        assert!(!html.contains("class=\"wikilink\""));
+    }
+
+    #[test]
+    fn render_returns_wikilink_targets() {
+        let rendered = render("[[Notes]] and [[notes]] and [[John]]");
+        assert_eq!(rendered.links, vec!["Notes", "John"]);
+    }
+
+    #[test]
+    fn autolinks_next_to_wikilinks() {
+        let html = render_html("[[John]] https://example.com");
+        assert!(html.contains("class=\"wikilink\""));
+        assert!(html.contains("href=\"https://example.com\""));
     }
 
     #[test]

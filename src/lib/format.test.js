@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clock, fullStamp, parseDate } from "./format.js";
+import { clock, fullStamp, parseDate, shortStamp } from "./format.js";
 
 describe("clock", () => {
   it("pads hours and minutes", () => {
@@ -23,6 +23,14 @@ describe("fullStamp", () => {
   it("includes the weekday", () => {
     const stamp = fullStamp(new Date(2026, 0, 2, 3, 4));
     expect(stamp.split(",")[0]).not.toBe("");
+  });
+});
+
+describe("shortStamp", () => {
+  it("includes the date and time", () => {
+    const stamp = shortStamp(new Date(2026, 0, 2, 3, 4));
+    expect(stamp).toContain("2026");
+    expect(stamp).toContain("03:04");
   });
 });
 

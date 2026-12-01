@@ -7,111 +7,183 @@ const tauri = vi.hoisted(() => ({
 }));
 
 vi.mock("@tauri-apps/api/core", () => tauri);
-
 const { default: App } = await import("./App.jsx");
 
 const AUTHOR = { name: "Notecord", gradient: "linear-gradient(#000, #111)" };
-const CREATED_AT = "2026-01-02T03:04:00.000Z";
+const SETTINGS = {
+  location: "/home/me/Documents",
+  folder: "Notecord",
+  dateFormat: "dd_mm_yyyy_hh_mm_ss",
+  root: "/home/me/Documents/Notecord",
+};
 
 const note = (overrides = {}) => ({
-  id: 1,
+  id: "note",
+  topic: "",
+  file: "note",
   content: "hello",
   body: "hello",
   tags: [],
+  links: [],
   html: "<p>hello</p>",
-  createdAt: CREATED_AT,
+  createdAt: "01_12_2026_16_10_41",
   author: AUTHOR,
   ...overrides,
 });
 
-const notebook = { author: AUTHOR, notes: [note()] };
+const topic = {
+  id: "Deeplink_stamp",
+  name: "Deeplink",
+  stamp: "01/12/2026 16:10:41",
+  createdAt: "2026-12-01T16:10:41Z",
+};
 
-const createResponse = (content) =>
-  note({
-    id: 2,
-    content,
-    body: content,
-    html: `<p>${content}</p>`,
-    tags: [],
-  });
-
-beforeEach(() => {
-  tauri.invoke.mockReset();
+const notebook = (overrides = {}) => ({
+  author: AUTHOR,
+  settings: SETTINGS,
+  topics: [],
+  notes: [note()],
+  ...overrides,
 });
 
+beforeEach(() => tauri.invoke.mockReset());
+
 describe("App", () => {
-  it("loads the notebook", async () => {
-    tauri.invoke.mockResolvedValue(notebook);
+  it("shows only the root feed without optional chrome", async () => {
+    tauri.invoke.mockResolvedValue(notebook());
     render(() => <App />);
     expect(await screen.findByText("hello")).toBeInTheDocument();
+    expect(document.querySelector(".sidebar")).toBeNull();
+    expect(document.querySelector(".backlinks")).toBeNull();
+    expect(document.querySelector(".main-head")).toBeNull();
+    expect(screen.queryByPlaceholderText("search notes")).toBeNull();
   });
 
-  it("shows the composer", async () => {
-    tauri.invoke.mockResolvedValue(notebook);
+  it("puts settings next to send in the bottom bar", async () => {
+    tauri.invoke.mockResolvedValue(notebook());
     render(() => <App />);
     await screen.findByText("hello");
-    expect(screen.getByRole("textbox")).toBeInTheDocument();
+    const composer = document.querySelector(".input-shell");
+    expect(composer.querySelector('[aria-label="Settings"]')).toBeInTheDocument();
+    expect(composer.querySelector('[aria-label="Send note"]')).toBeInTheDocument();
   });
 
-  it("creates a note and clears the draft", async () => {
+  it("creates a plain root note without a title", async () => {
     tauri.invoke.mockImplementation((command, args) => {
-      if (command === "bootstrap") return Promise.resolve(notebook);
-      if (command === "create_note") return Promise.resolve(createResponse(args.content));
-      return Promise.reject(new Error("unexpected command"));
+      if (command === "create_note") return Promise.resolve(note({ content: args.content }));
+      return Promise.resolve(notebook({ notes: [] }));
     });
     render(() => <App />);
-    await screen.findByText("hello");
-    const input = screen.getByRole("textbox");
-    fireEvent.input(input, { target: { value: "second" } });
+    await screen.findByRole("textbox");
+    await waitFor(() => expect(document.querySelector(".splash")).toBeNull());
+    fireEvent.input(screen.getByRole("textbox"), { target: { value: "first thought" } });
     fireEvent.click(screen.getByRole("button", { name: "Send note" }));
-    expect(await screen.findByText("second")).toBeInTheDocument();
-    expect(input).toHaveValue("");
+    await waitFor(() =>
+      expect(tauri.invoke).toHaveBeenCalledWith("create_note", {
+        content: "first thought",
+        topic: "",
+          stamp: null,
+      })
+    );
   });
 
-  it("keeps the draft when sending fails", async () => {
+  it("opens a deeplink with its name and full timestamp", async () => {
+    const source = note({
+      content: "see [[Deeplink]]",
+      html: '<p>see <a class="wikilink" data-note="Deeplink"><span class="wikilink-name">Deeplink</span></a></p>',
+      links: ["Deeplink"],
+    });
+    tauri.invoke.mockResolvedValue(notebook({ topics: [topic], notes: [source] }));
+    render(() => <App />);
+    fireEvent.click(await screen.findByText("Deeplink", { selector: ".wikilink-name" }));
+    expect(await screen.findByText("#Deeplink")).toBeInTheDocument();
+    expect(document.querySelector(".topic-stamp")).toHaveTextContent("01/12/2026 16:10:41");
+    expect(document.querySelector(".empty")).toBeNull();
+    expect(document.querySelector(".backlinks")).toBeNull();
+  });
+
+  it("returns from a deeplink to the root page", async () => {
+    const source = note({
+      html: '<a class="wikilink" data-note="Deeplink"><span class="wikilink-name">Deeplink</span></a>',
+    });
+    tauri.invoke.mockResolvedValue(notebook({ topics: [topic], notes: [source] }));
+    render(() => <App />);
+    fireEvent.click(await screen.findByText("Deeplink", { selector: ".wikilink-name" }));
+    await screen.findByText("#Deeplink");
+    fireEvent.click(screen.getByRole("button", { name: "Back to notes" }));
+    expect(document.querySelector(".topic-bar")).toBeNull();
+  });
+
+  it("keeps a new deeplink message in the current root stream", async () => {
+    const created = note({
+      content: "[[Deeplink]]",
+      html: '<a class="wikilink" data-note="Deeplink"><span class="wikilink-name">Deeplink</span></a>',
+      links: ["Deeplink"],
+    });
     tauri.invoke.mockImplementation((command, args) => {
-      if (command === "bootstrap") return Promise.resolve(notebook);
+      if (command === "bootstrap") return Promise.resolve(notebook());
       if (command === "create_note") {
-        return Promise.reject({ code: "write_failed", message: "disk full" });
+        expect(args).toEqual({ content: "[[Deeplink]]", topic: "", stamp: null });
+        return Promise.resolve(created);
       }
-      return Promise.reject(new Error("unexpected command"));
+      return Promise.resolve(notebook({ topics: [topic], notes: [created] }));
     });
     render(() => <App />);
     await screen.findByText("hello");
-    const input = screen.getByRole("textbox");
-    fireEvent.input(input, { target: { value: "kept" } });
+    fireEvent.input(screen.getByRole("textbox"), { target: { value: "[[Deeplink]]" } });
     fireEvent.click(screen.getByRole("button", { name: "Send note" }));
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("disk full");
-    expect(input).toHaveValue("kept");
+    expect(await screen.findByText("Deeplink", { selector: ".wikilink-name" })).toBeInTheDocument();
+    expect(document.querySelector(".topic-bar")).toBeNull();
+    fireEvent.click(screen.getByText("Deeplink", { selector: ".wikilink-name" }));
+    expect(await screen.findByText("#Deeplink")).toBeInTheDocument();
   });
 
-  it("offers a retry after a failed load", async () => {
-    tauri.invoke.mockRejectedValue({ code: "read_failed", message: "missing file" });
+  it("keeps every topic message in that folder", async () => {
+    const source = note({
+      html: '<a class="wikilink" data-note="Deeplink"><span class="wikilink-name">Deeplink</span></a>',
+    });
+    const inside = note({ id: "inside", topic: topic.id });
+    const current = notebook({ topics: [topic], notes: [source, inside] });
+    tauri.invoke.mockImplementation((command) => {
+      if (command === "create_note") return Promise.resolve(inside);
+      return Promise.resolve(current);
+    });
     render(() => <App />);
-    const alert = await screen.findByRole("alert", {}, { timeout: 3000 });
-    expect(alert).toHaveTextContent("missing file");
-    tauri.invoke.mockResolvedValue(notebook);
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("hello")).toBeInTheDocument();
+    fireEvent.click(await screen.findByText("Deeplink", { selector: ".wikilink-name" }));
+    await screen.findByText("#Deeplink");
+    fireEvent.input(screen.getByRole("textbox"), { target: { value: "second" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send note" }));
+    await waitFor(() =>
+      expect(tauri.invoke).toHaveBeenCalledWith("create_note", {
+        content: "second",
+        topic: topic.id,
+        stamp: null,
+      })
+    );
   });
 
-  it("updates a note through the editor", async () => {
-    tauri.invoke.mockImplementation((command, args) => {
-      if (command === "bootstrap") return Promise.resolve(notebook);
-      if (command === "update_note") {
-        return Promise.resolve(note({ content: args.content, html: `<p>${args.content}</p>` }));
+  it("persists settings from the composer", async () => {
+    tauri.invoke.mockImplementation((command) => {
+      if (command === "save_settings") {
+        return Promise.resolve(
+          notebook({ settings: { ...SETTINGS, dateFormat: "DD/mm/yyyy HH:mm:ss" } })
+        );
       }
-      if (command === "render_live") return Promise.resolve(args.content);
-      return Promise.reject(new Error("unexpected command"));
+      return Promise.resolve(notebook());
     });
     render(() => <App />);
     await screen.findByText("hello");
-    fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
-    const editor = document.querySelector(".edit-shell");
-    editor.textContent = "changed";
-    fireEvent.input(editor);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.input(screen.getByLabelText("Date format"), {
+      target: { value: "DD/mm/yyyy HH:mm:ss" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(screen.getByText("changed")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(tauri.invoke).toHaveBeenCalledWith("save_settings", {
+        location: SETTINGS.location,
+        folder: SETTINGS.folder,
+        dateFormat: "DD/mm/yyyy HH:mm:ss",
+      })
+    );
   });
 });

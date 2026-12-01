@@ -23,6 +23,20 @@ export function fullStamp(date) {
 }
 
 /**
+ * @param {Date} date
+ * @returns {string}
+ */
+export function shortStamp(date) {
+  return date.toLocaleString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/**
  * @param {string} value
  * @returns {Date}
  */

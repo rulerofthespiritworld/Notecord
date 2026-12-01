@@ -3,28 +3,47 @@ import { createEffect, createSignal, For, onMount, Show } from "solid-js";
 import { Composer } from "./components/Composer.jsx";
 import { ErrorBanner } from "./components/ErrorBanner.jsx";
 import { Note } from "./components/Note.jsx";
+import { SettingsDialog } from "./components/SettingsDialog.jsx";
+import { TopicBar } from "./components/TopicBar.jsx";
 import { failureMessage } from "./lib/errors.js";
-import { createNote, loadNotebook, updateNote } from "./lib/programs.js";
+import {
+  createNote,
+  loadNotebook,
+  openFolder,
+  openTopic as followTopic,
+  saveSettings as persistSettings,
+  updateNote,
+} from "./lib/programs.js";
 import { runResult } from "./lib/runtime.js";
 
-/**
- * @typedef {Object} UiFailure
- * @property {string} message
- * @property {(() => void) | null} retry
- */
-
 export default function App() {
-  const [notes, setNotes] = createSignal([]);
+  const [notebook, setNotebook] = createSignal(null);
   const [draft, setDraft] = createSignal("");
+  const [view, setView] = createSignal({ kind: "root" });
   const [editingId, setEditingId] = createSignal(null);
   const [booting, setBooting] = createSignal(true);
   const [pending, setPending] = createSignal(false);
   const [failure, setFailure] = createSignal(null);
+  const [settingsOpen, setSettingsOpen] = createSignal(false);
   let scroller;
 
+  const topic = () => {
+    const current = view();
+    return notebook()?.topics.find((item) => item.id === current.id) ?? null;
+  };
+
+  const feed = () => {
+    const current = view();
+    return notebook()?.notes.filter((note) => note.topic === (current.id ?? "")) ?? [];
+  };
+
+  const placeholder = () => {
+    const current = topic();
+    return current ? `write in #${current.name}...` : "whats on your mind...";
+  };
+
   function scrollToBottom() {
-    if (!scroller) return;
-    scroller.scrollTop = scroller.scrollHeight;
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
   }
 
   function report(error, retry = null) {
@@ -39,85 +58,164 @@ export default function App() {
       report(result.error, load);
       return;
     }
-    setNotes(result.value.notes);
+    setNotebook(result.value);
+    setView({ kind: "root" });
+    queueMicrotask(scrollToBottom);
+  }
+
+  function back() {
+    setView({ kind: "root" });
+    setEditingId(null);
+  }
+
+  async function openTopic(raw) {
+    const name = (raw ?? "").trim();
+    if (!name) return;
+    const result = await runResult(followTopic(name));
+    if (!result.ok) return report(result.error);
+    setNotebook(result.value);
+    const match = result.value.topics.find(
+      (item) => item.name.toLowerCase() === name.toLowerCase()
+    );
+    setEditingId(null);
+    if (match) setView({ kind: "topic", ...match });
   }
 
   async function send(content) {
     setPending(true);
-    const result = await runResult(createNote(content));
+    const result = await runResult(createNote(content, view().id ?? "", null));
     setPending(false);
-    if (!result.ok) {
-      report(result.error);
-      return;
-    }
-    setNotes((previous) => [...previous, result.value]);
+    if (!result.ok) return report(result.error);
+    setNotebook((book) => ({
+      ...book,
+      notes: [...book.notes, result.value],
+    }));
     setDraft("");
+    queueMicrotask(scrollToBottom);
   }
 
   async function save(id, content) {
     setPending(true);
-    const result = await runResult(updateNote(id, content));
+    const result = await runResult(updateNote(view().id ?? "", id, content));
     setPending(false);
-    if (!result.ok) {
-      report(result.error);
-      return;
-    }
-    setNotes((previous) =>
-      previous.map((note) => (note.id === result.value.id ? result.value : note))
-    );
+    if (!result.ok) return report(result.error);
+    setNotebook((book) => ({
+      ...book,
+      notes: book.notes.map((note) =>
+        note.topic === view().id && note.id === id ? result.value : note
+      ),
+    }));
     setEditingId(null);
   }
 
-  function retry() {
-    const current = failure()?.retry;
-    setFailure(null);
-    current?.();
+  async function revealFolder() {
+    const result = await runResult(openFolder());
+    if (!result.ok) {
+      report(result.error);
+      return false;
+    }
+    return true;
+  }
+
+  async function saveSettings(input) {
+    setPending(true);
+    const result = await runResult(persistSettings(input));
+    setPending(false);
+    if (!result.ok) {
+      report(result.error);
+      return false;
+    }
+    setNotebook(result.value);
+    setView({ kind: "root" });
+    setSettingsOpen(false);
+    return true;
   }
 
   onMount(load);
 
   createEffect(() => {
-    notes();
-    queueMicrotask(scrollToBottom);
+    if (notebook()) queueMicrotask(scrollToBottom);
   });
 
   return (
-    <div class="app">
-      <div class="messages" ref={scroller}>
-        <Show when={booting()}>
-          <div class="app-loading" role="status">
-            <span class="loading-mark" />
-            opening notebook
-          </div>
-        </Show>
-
-        <For each={notes()}>
-          {(note) => (
-            <Note
-              note={note}
-              editing={editingId() === note.id}
-              busy={pending()}
-              onEdit={() => setEditingId(note.id)}
-              onCancel={() => setEditingId(null)}
-              onSave={(content) => save(note.id, content)}
+    <Show
+      when={notebook()}
+      fallback={
+        <div class="app splash">
+          <Show when={booting()}>
+            <div class="app-loading" role="status">
+              <span class="loading-mark" />
+              opening notebook
+            </div>
+          </Show>
+          <div class="splash-error">
+            <ErrorBanner
+              failure={failure()}
+              onDismiss={() => setFailure(null)}
             />
-          )}
-        </For>
-      </div>
+          </div>
+        </div>
+      }
+    >
+      {(book) => (
+        <div class="app">
+          <main class="main">
+            <TopicBar
+              open={view().kind === "topic"}
+              topic={topic()?.name}
+              stamp={topic()?.stamp}
+              onBack={back}
+            />
 
-      <div class="composer-wrap">
-        <ErrorBanner
-          failure={failure()}
-          onRetry={failure()?.retry ? retry : null}
-          onDismiss={() => setFailure(null)}
-        />
-        <Composer
-          value={draft()}
-          busy={pending()}
-          onInput={setDraft}
-          onSubmit={send}
-        />
-      </div>
-    </div>
+            <div class="messages" ref={scroller}>
+              <Show when={booting()}>
+                <div class="app-loading" role="status">
+                  <span class="loading-mark" />
+                  opening notebook
+                </div>
+              </Show>
+
+              <For each={feed()}>
+                {(note) => (
+                  <Note
+                    note={note}
+                    editing={editingId() === note.id}
+                    busy={pending()}
+                    onEdit={() => setEditingId(note.id)}
+                    onCancel={() => setEditingId(null)}
+                    onSave={(content) => save(note.id, content)}
+                    onOpenLink={openTopic}
+                  />
+                )}
+              </For>
+            </div>
+
+            <div class="composer-wrap">
+              <ErrorBanner
+                failure={failure()}
+                onDismiss={() => setFailure(null)}
+              />
+              <Composer
+                value={draft()}
+                busy={pending()}
+                placeholder={placeholder()}
+                onInput={setDraft}
+                onSubmit={send}
+                onSettings={() => setSettingsOpen(true)}
+              />
+            </div>
+          </main>
+
+          <SettingsDialog
+            open={settingsOpen()}
+            settings={book().settings}
+            busy={pending()}
+            onClose={() => setSettingsOpen(false)}
+            onSave={saveSettings}
+            onReveal={revealFolder}
+          />
+        </div>
+      )}
+    </Show>
   );
 }

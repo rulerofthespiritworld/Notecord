@@ -14,6 +14,7 @@ import { NoteText } from "./NoteText.jsx";
  * @property {() => void} onEdit
  * @property {() => void} onCancel
  * @property {(content: string) => void} onSave
+ * @property {(target: string) => void} [onOpenLink]
  */
 
 /**
@@ -29,7 +30,11 @@ export function Note(props) {
           {props.note.author.name[0]}
         </div>
 
-        <time class="time" datetime={props.note.createdAt} title={fullStamp(createdAt())}>
+        <time
+          class="time"
+          datetime={props.note.createdAt}
+          title={`${fullStamp(createdAt())} · ${props.note.file}`}
+        >
           {clock(createdAt())}
         </time>
 
@@ -54,7 +59,7 @@ export function Note(props) {
 
       <Show
         when={props.editing}
-        fallback={<NoteText html={props.note.html} />}
+        fallback={<NoteText html={props.note.html} onOpenLink={props.onOpenLink} />}
       >
         <NoteEditor
           content={props.note.content}

@@ -5,7 +5,7 @@ import { mountAsync as mountDiagram } from "pele/lazy";
 import { failureMessage } from "../lib/errors.js";
 
 /**
- * @param {{ html: string }} props
+ * @param {{ html: string, onOpenLink?: (target: string) => void }} props
  */
 export function NoteText(props) {
   let root;
@@ -56,6 +56,14 @@ export function NoteText(props) {
     }
   }
 
+  function followLink(event) {
+    const anchor = event.target instanceof Element ? event.target.closest("a.wikilink") : null;
+    if (!anchor) return;
+    event.preventDefault();
+    const target = anchor.dataset.note ?? "";
+    if (target) props.onOpenLink?.(target);
+  }
+
   createEffect(() => {
     props.html;
     queueMicrotask(attach);
@@ -63,5 +71,12 @@ export function NoteText(props) {
 
   onCleanup(teardown);
 
-  return <div class="message-text md" ref={root} innerHTML={props.html} />;
+  return (
+    <div
+      class="message-text md"
+      ref={root}
+      innerHTML={props.html}
+      onClick={followLink}
+    />
+  );
 }

@@ -1,6 +1,7 @@
-import { createEffect } from "solid-js";
 import { Icon } from "solid-heroicons";
 import { paperAirplane } from "solid-heroicons/solid-mini";
+import { cog_6Tooth } from "solid-heroicons/outline";
+import { createEffect } from "solid-js";
 
 /**
  * @typedef {Object} ComposerProps
@@ -8,6 +9,8 @@ import { paperAirplane } from "solid-heroicons/solid-mini";
  * @property {boolean} busy
  * @property {(value: string) => void} onInput
  * @property {(value: string) => void} onSubmit
+ * @property {() => void} [onSettings]
+ * @property {string} [placeholder]
  */
 
 /**
@@ -51,12 +54,22 @@ export function Composer(props) {
           ref={textarea}
           class="input"
           rows="1"
-          placeholder="whats on your mind..."
+          placeholder={props.placeholder ?? "whats on your mind..."}
           value={props.value}
           spellcheck={false}
           onInput={onInput}
           onKeyDown={onKeyDown}
         />
+
+        <button
+          class="send composer-settings"
+          type="button"
+          title="Settings"
+          aria-label="Settings"
+          onClick={props.onSettings}
+        >
+          <Icon path={cog_6Tooth} class="icon send-icon" />
+        </button>
 
         <button
           class="send"

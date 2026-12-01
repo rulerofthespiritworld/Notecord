@@ -65,19 +65,34 @@ fn strip_tags(text: &str, tags: &mut Vec<String>) -> String {
 fn strip_line(line: &str, tags: &mut Vec<String>) -> String {
     let mut out = String::new();
     let mut rest = line;
-    while let Some(start) = rest.find('`') {
-        let run = backtick_run(&rest[start..]);
-        let marker = &rest[start..start + run];
-        let Some(offset) = rest[start + run..].find(marker) else {
-            break;
-        };
-        let end = start + run + offset + run;
+    while let Some((start, end)) = marker(rest) {
         out.push_str(&strip_tags(&rest[..start], tags));
         out.push_str(&rest[start..end]);
         rest = &rest[end..];
     }
     out.push_str(&strip_tags(rest, tags));
     collapse_spaces(&out)
+}
+
+fn code_span(rest: &str) -> Option<(usize, usize)> {
+    let start = rest.find('`')?;
+    let run = backtick_run(&rest[start..]);
+    let marker = &rest[start..start + run];
+    let offset = rest[start + run..].find(marker)?;
+    Some((start, start + run + offset + run))
+}
+
+fn wiki_span(rest: &str) -> Option<(usize, usize)> {
+    let start = rest.find("[[")?;
+    let offset = rest[start + 2..].find("]]")?;
+    Some((start, start + 2 + offset + 2))
+}
+
+fn marker(rest: &str) -> Option<(usize, usize)> {
+    match (code_span(rest), wiki_span(rest)) {
+        (Some(code), Some(wiki)) => Some(if code.0 <= wiki.0 { code } else { wiki }),
+        (code, wiki) => code.or(wiki),
+    }
 }
 
 fn unique(tags: Vec<String>) -> Vec<String> {
@@ -189,6 +204,20 @@ mod tests {
         let input = "~~~\n#inside\n~~~\noutside #out";
         assert_eq!(body(input), "~~~\n#inside\n~~~\noutside");
         assert_eq!(tags(input), vec!["out"]);
+    }
+
+    #[test]
+    fn keeps_hashes_inside_wikilinks() {
+        let input = "see [[Note #tag]] and #real";
+        assert_eq!(body(input), "see [[Note #tag]] and");
+        assert_eq!(tags(input), vec!["real"]);
+    }
+
+    #[test]
+    fn keeps_wikilink_aliases_intact() {
+        let input = "[[Notes|my #notes]] #real";
+        assert_eq!(body(input), "[[Notes|my #notes]]");
+        assert_eq!(tags(input), vec!["real"]);
     }
 
     #[test]
