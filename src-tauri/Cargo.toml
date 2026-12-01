@@ -1,16 +1,11 @@
 [package]
 name = "notecord"
 version = "0.1.0"
-description = "A Tauri App"
+description = "A local-first markdown notebook"
 authors = ["you"]
 edition = "2024"
 
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
-
 [lib]
-# The `_lib` suffix may seem redundant but it is necessary
-# to make the lib name unique and wouldn't conflict with the bin name.
-# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "notecord_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
@@ -22,9 +17,15 @@ tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+thiserror = "2.0.21"
+chrono = { version = "0.4.45", features = ["serde"] }
+pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
+syntect = { version = "5.3.0", default-features = false, features = ["default-fancy"] }
+regex = "1.13.2"
 
+[dev-dependencies]
+tempfile = "3.27.0"
 
-# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
 codegen-units = 1
 lto = true

@@ -50,9 +50,6 @@ button {
   cursor: pointer;
 }
 
-/* ------------------------------------------------------------------ */
-/* Layout                                                             */
-/* ------------------------------------------------------------------ */
 
 .app {
   display: flex;
@@ -62,9 +59,6 @@ button {
   overflow: hidden;
 }
 
-/* ------------------------------------------------------------------ */
-/* Messages                                                           */
-/* ------------------------------------------------------------------ */
 
 .messages {
   flex: 1 1 auto;
@@ -93,8 +87,53 @@ button {
   background: var(--scrollbar-thumb-hover);
 }
 
+.app-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px 0;
+  color: #7c7c7c;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  animation: loading-fade 1.4s ease-in-out infinite;
+}
+
+.loading-mark {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-strong);
+  animation: loading-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes loading-fade {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes loading-pulse {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.75);
+  }
+}
+
 .message {
   margin-top: 14px;
+  animation: message-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes message-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .message:first-child {
@@ -198,9 +237,6 @@ button {
   text-decoration-color: #ffffff;
 }
 
-/* ------------------------------------------------------------------ */
-/* Markdown                                                           */
-/* ------------------------------------------------------------------ */
 
 .md > *:first-child {
   margin-top: 0;
@@ -318,6 +354,70 @@ button {
   white-space: pre;
 }
 
+.md pre code .comment,
+.md pre code .punctuation.definition.comment {
+  color: #575757;
+  font-style: italic;
+}
+
+.md pre code .string,
+.md pre code .constant.other.symbol {
+  color: #a8a8a8;
+}
+
+.md pre code .constant,
+.md pre code .constant.language,
+.md pre code .constant.numeric,
+.md pre code .support.constant {
+  color: #e2e2e2;
+}
+
+.md pre code .keyword,
+.md pre code .storage,
+.md pre code .storage.type,
+.md pre code .storage.modifier {
+  color: #ffffff;
+}
+
+.md pre code .keyword.operator,
+.md pre code .punctuation,
+.md pre code .meta.brace {
+  color: #7c7c7c;
+}
+
+.md pre code .entity.name.function,
+.md pre code .support.function {
+  color: #f0f0f0;
+}
+
+.md pre code .entity.name.type,
+.md pre code .entity.name.class,
+.md pre code .support.type,
+.md pre code .support.class {
+  color: #d4d4d4;
+  font-style: italic;
+}
+
+.md pre code .entity.name.tag {
+  color: #ededed;
+}
+
+.md pre code .entity.other.attribute-name,
+.md pre code .variable.other.property {
+  color: #bdbdbd;
+}
+
+.md pre code .variable,
+.md pre code .variable.other,
+.md pre code .variable.parameter {
+  color: #cfcfcf;
+}
+
+.md pre code .invalid {
+  color: #ffffff;
+  text-decoration: underline;
+}
+
 .md table {
   margin: 8px 0;
   border-collapse: collapse;
@@ -354,9 +454,6 @@ button {
   accent-color: #ffffff;
 }
 
-/* ------------------------------------------------------------------ */
-/* Diagrams (Pele)                                                    */
-/* ------------------------------------------------------------------ */
 
 .md .diagram {
   margin: 10px 0;
@@ -409,13 +506,22 @@ button {
   overflow-wrap: anywhere;
 }
 
-/* ------------------------------------------------------------------ */
-/* Live markdown editor                                               */
-/* ------------------------------------------------------------------ */
 
 .editor {
   margin-top: 2px;
   padding-left: 24px;
+  animation: editor-in 160ms ease-out both;
+}
+
+@keyframes editor-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .edit-shell {
@@ -455,7 +561,6 @@ button {
   color: #ffffff;
 }
 
-/* markdown syntax characters — visible, just muted */
 .mk {
   color: #555;
 }
@@ -552,14 +657,55 @@ button {
   background: #d4d4d4;
 }
 
-/* ------------------------------------------------------------------ */
-/* Composer                                                           */
-/* ------------------------------------------------------------------ */
+.btn:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.editor-hint {
+  margin-right: auto;
+  color: #6a6a6a;
+  font-size: 11px;
+  letter-spacing: 0.01em;
+}
+
 
 .composer-wrap {
+  display: flex;
+  flex-direction: column;
   flex: 0 0 auto;
+  gap: 8px;
   padding: 0 16px 16px;
   background: var(--bg);
+}
+
+.error-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid #2a2a2a;
+  border-radius: 8px;
+  background: #121212;
+  color: #d4d4d4;
+  font-size: 12px;
+}
+
+.error-message {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.banner-enter-active,
+.banner-exit-active {
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.banner-enter,
+.banner-exit-to {
+  opacity: 0;
+  transform: translateY(5px);
 }
 
 .composer {
@@ -568,7 +714,6 @@ button {
   gap: 10px;
 }
 
-/* Composer — Discord style: flat black box, hairline border, 8px radius */
 .input-shell {
   display: flex;
   align-items: center;
@@ -631,6 +776,10 @@ button {
   background: rgba(255, 255, 255, 0.1);
 }
 
+.send:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
 .send-icon {
   width: 19px;
   height: 19px;
@@ -639,6 +788,17 @@ button {
 @media (hover: none) {
   .edit-btn {
     opacity: 0.65;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
   }
 }
 

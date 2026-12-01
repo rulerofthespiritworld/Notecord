@@ -1,0 +1,74 @@
+import { createEffect } from "solid-js";
+import { Icon } from "solid-heroicons";
+import { paperAirplane } from "solid-heroicons/solid-mini";
+
+/**
+ * @typedef {Object} ComposerProps
+ * @property {string} value
+ * @property {boolean} busy
+ * @property {(value: string) => void} onInput
+ * @property {(value: string) => void} onSubmit
+ */
+
+/**
+ * @param {ComposerProps} props
+ */
+export function Composer(props) {
+  let textarea;
+
+  function resize() {
+    if (!textarea) return;
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, 200)}px`;
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    const content = props.value.trim();
+    if (!content || props.busy) return;
+    props.onSubmit(content);
+  }
+
+  function onKeyDown(event) {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    submit(event);
+  }
+
+  function onInput(event) {
+    props.onInput(event.currentTarget.value);
+    resize();
+  }
+
+  createEffect(() => {
+    props.value;
+    resize();
+  });
+
+  return (
+    <form class="composer" onSubmit={submit}>
+      <div class="input-shell">
+        <textarea
+          ref={textarea}
+          class="input"
+          rows="1"
+          placeholder="whats on your mind..."
+          value={props.value}
+          spellcheck={false}
+          onInput={onInput}
+          onKeyDown={onKeyDown}
+        />
+
+        <button
+          class="send"
+          classList={{ active: props.value.trim().length > 0 }}
+          type="submit"
+          title="Send"
+          aria-label="Send note"
+          disabled={props.value.trim().length === 0 || props.busy}
+        >
+          <Icon path={paperAirplane} class="icon send-icon" />
+        </button>
+      </div>
+    </form>
+  );
+}
