@@ -86,6 +86,21 @@ fn open_folder(state: State<'_, AppState>) -> Result<(), AppError> {
 }
 
 #[tauri::command]
+fn delete_note(state: State<'_, AppState>, topic: String, id: String) -> Result<(), AppError> {
+    with_store(&state, |store| {
+        store.delete_note(Some(topic.as_str()).filter(|value| !value.is_empty()), &id)
+    })
+}
+
+#[tauri::command]
+fn delete_topic(state: State<'_, AppState>, topic: String) -> Result<Notebook, AppError> {
+    with_store(&state, |store| {
+        store.delete_topic(&topic)?;
+        model::notebook(store)
+    })
+}
+
+#[tauri::command]
 fn save_settings(
     state: State<'_, AppState>,
     location: String,
@@ -123,6 +138,8 @@ pub fn run() {
             bootstrap,
             create_note,
             update_note,
+            delete_note,
+            delete_topic,
             open_topic,
             topic_notes,
             open_folder,

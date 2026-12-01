@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
 import { Icon } from "solid-heroicons";
-import { pencilSquare } from "solid-heroicons/solid-mini";
+import { pencilSquare, trash } from "solid-heroicons/solid-mini";
 
 import { clock, fullStamp, parseDate } from "../lib/format.js";
 import { NoteEditor } from "./NoteEditor.jsx";
@@ -14,6 +14,9 @@ import { NoteText } from "./NoteText.jsx";
  * @property {() => void} onEdit
  * @property {() => void} onCancel
  * @property {(content: string) => void} onSave
+ * @property {() => void} [onDelete]
+ * @property {(event: MouseEvent) => void} [onContextMenu]
+ * @property {(target: string, event: MouseEvent) => void} [onFolderContextMenu]
  * @property {(target: string) => void} [onOpenLink]
  */
 
@@ -23,8 +26,20 @@ import { NoteText } from "./NoteText.jsx";
 export function Note(props) {
   const createdAt = () => parseDate(props.note.createdAt);
 
+  function context(event) {
+    if (props.editing) return;
+    event.preventDefault();
+    const anchor = event.target instanceof Element ? event.target.closest("a.wikilink") : null;
+    if (anchor) {
+      const target = anchor.dataset.note ?? "";
+      if (target) props.onFolderContextMenu?.(target, event);
+      return;
+    }
+    props.onContextMenu?.(event);
+  }
+
   return (
-    <article class="message" classList={{ editing: props.editing }}>
+    <article class="message" classList={{ editing: props.editing }} onContextMenu={context}>
       <header class="message-head">
         <div class="avatar" style={{ background: props.note.author.gradient }}>
           {props.note.author.name[0]}
@@ -45,21 +60,38 @@ export function Note(props) {
         </Show>
 
         <Show when={!props.editing}>
-          <button
-            class="edit-btn"
-            type="button"
-            title="Edit note"
-            aria-label="Edit note"
-            onClick={props.onEdit}
-          >
-            <Icon path={pencilSquare} class="icon" />
-          </button>
+          <div class="message-actions">
+            <button
+              class="edit-btn"
+              type="button"
+              title="Edit note"
+              aria-label="Edit note"
+              onClick={props.onEdit}
+            >
+              <Icon path={pencilSquare} class="icon" />
+            </button>
+            <button
+              class="edit-btn delete-btn"
+              type="button"
+              title="Delete note"
+              aria-label="Delete note"
+              onClick={props.onDelete}
+            >
+              <Icon path={trash} class="icon" />
+            </button>
+          </div>
         </Show>
       </header>
 
       <Show
         when={props.editing}
-        fallback={<NoteText html={props.note.html} onOpenLink={props.onOpenLink} />}
+        fallback={
+          <NoteText
+            html={props.note.html}
+            onOpenLink={props.onOpenLink}
+            onFolderContextMenu={props.onFolderContextMenu}
+          />
+        }
       >
         <NoteEditor
           content={props.note.content}

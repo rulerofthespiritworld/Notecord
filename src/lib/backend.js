@@ -98,6 +98,11 @@ export const TauriBackend = Layer.succeed(Backend, {
       const raw = yield* request("update_note", { topic, id, content });
       return yield* decode(NoteSchema, raw);
     }),
+  deleteNote: (topic, id) =>
+    Effect.gen(function* () {
+      yield* request("delete_note", { topic, id });
+    }),
+  deleteTopic: (topic) => call("delete_topic", { topic }),
   openTopic: (name) => call("open_topic", { name }),
   topicNotes: (topic) =>
     Effect.gen(function* () {
@@ -135,6 +140,8 @@ export const UnavailableBackend = Layer.succeed(Backend, {
   bootstrap: unavailable(),
   create: unavailable,
   update: unavailable,
+  deleteNote: unavailable,
+  deleteTopic: unavailable,
   openTopic: unavailable,
   topicNotes: unavailable,
   saveSettings: unavailable,

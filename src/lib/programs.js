@@ -30,6 +30,18 @@ export const updateNote = (topic, id, text) =>
     return yield* backend.update(topic, id, content);
   });
 
+export const deleteNote = (topic, id) =>
+  Effect.gen(function* () {
+    const backend = yield* Backend;
+    return yield* backend.deleteNote(topic, id);
+  });
+
+export const deleteTopic = (topic) =>
+  Effect.gen(function* () {
+    const backend = yield* Backend;
+    return yield* backend.deleteTopic(topic);
+  });
+
 export const openTopic = (name) =>
   Effect.gen(function* () {
     const backend = yield* Backend;

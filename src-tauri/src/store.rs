@@ -240,6 +240,30 @@ impl Store {
         })
     }
 
+    pub fn delete_note(&self, topic_id: Option<&str>, note_id: &str) -> Result<(), AppError> {
+        let path = self.existing_path(topic_id, note_id)?;
+        fs::remove_file(path).map_err(write_error)
+    }
+
+    pub fn delete_topic(&mut self, topic_id: &str) -> Result<(), AppError> {
+        let topic = self
+            .topic(topic_id)
+            .ok_or_else(|| AppError::NotFound(topic_id.into()))?;
+        let mut linked_files = self.files(None)?;
+        for other in self.topics.iter().filter(|item| item.id != topic.id) {
+            linked_files.extend(self.files(Some(&other.id))?);
+        }
+        fs::remove_dir_all(self.root.join(&topic.directory)).map_err(write_error)?;
+        for path in linked_files {
+            let content = fs::read_to_string(&path).map_err(read_error)?;
+            if crate::wiki::only_target(&content, &topic.name) {
+                fs::remove_file(path).map_err(write_error)?;
+            }
+        }
+        self.topics.retain(|item| item.id != topic_id);
+        self.save_topics()
+    }
+
     pub fn read(&self, topic_id: Option<&str>, path: &Path) -> Result<StoredNote, AppError> {
         let content = fs::read_to_string(path).map_err(read_error)?;
         let file = path
@@ -659,6 +683,80 @@ mod tests {
         let raw = fs::read_to_string(dir.path().join("config/settings.json")).unwrap();
         assert!(raw.contains("dateFormat"));
         assert!(store.root().is_dir());
+    }
+
+    #[test]
+    fn deletes_a_root_message_file() {
+        let (_dir, mut store) = fixture();
+        store.add(None, "delete me", Some("stamp")).unwrap();
+        store.delete_note(None, "stamp").unwrap();
+        assert!(store.files(None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn deletes_one_topic_message_without_deleting_the_folder() {
+        let (_dir, mut store) = fixture();
+        let topic = store.ensure_topic("Notes").unwrap();
+        store.add(Some(&topic.id), "one", Some("one")).unwrap();
+        store.add(Some(&topic.id), "two", Some("two")).unwrap();
+        store.delete_note(Some(&topic.id), "one").unwrap();
+        assert!(store.root().join(&topic.directory).is_dir());
+        assert_eq!(store.files(Some(&topic.id)).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn deleting_a_missing_file_is_an_error() {
+        let (_dir, store) = fixture();
+        assert!(store.delete_note(None, "missing").is_err());
+    }
+
+    #[test]
+    fn deletes_a_topic_and_its_contents() {
+        let (dir, mut store) = fixture();
+        let first = store.ensure_topic("First").unwrap();
+        let second = store.ensure_topic("Second").unwrap();
+        store.add(Some(&first.id), "inside", Some("stamp")).unwrap();
+        store.delete_topic(&first.id).unwrap();
+        assert!(!store.root().join(&first.directory).exists());
+        assert!(store.root().join(&second.directory).exists());
+        let reopened = Store::open(dir.path().join("config"), dir.path().join("docs")).unwrap();
+        assert_eq!(reopened.topics().len(), 1);
+        assert_eq!(reopened.topics()[0].name, "Second");
+    }
+
+    #[test]
+    fn deletes_only_link_messages_when_their_folder_is_deleted() {
+        let (_dir, mut store) = fixture();
+        let topic = store.ensure_topic("Notes").unwrap();
+        let other = store.ensure_topic("Other").unwrap();
+        store.add(None, "[[Notes]]", Some("empty-link")).unwrap();
+        store
+            .add(None, "  [[notes]] \n", Some("spaced-link"))
+            .unwrap();
+        store
+            .add(None, "[[Notes]] keep this", Some("mixed"))
+            .unwrap();
+        store.add(None, "[[Other]]", Some("other-link")).unwrap();
+        store
+            .add(Some(&other.id), "[[Notes]]", Some("nested-link"))
+            .unwrap();
+        store.delete_topic(&topic.id).unwrap();
+        let root: Vec<_> = store
+            .files(None)
+            .unwrap()
+            .iter()
+            .filter_map(|path| path.file_stem())
+            .map(|stem| stem.to_string_lossy().to_string())
+            .collect();
+        assert_eq!(root, vec!["mixed", "other-link"]);
+        let nested = store.files(Some(&other.id)).unwrap();
+        assert!(nested.is_empty());
+    }
+
+    #[test]
+    fn deleting_a_missing_topic_is_an_error() {
+        let (_dir, mut store) = fixture();
+        assert!(store.delete_topic("missing").is_err());
     }
 
     #[test]

@@ -3,13 +3,15 @@ import { Effect, Layer } from "effect";
 import { expect } from "vitest";
 
 import { Backend } from "./backend.js";
-import { createNote, openFolder, preview, updateNote } from "./programs.js";
+import { createNote, deleteNote, deleteTopic, openFolder, preview, updateNote } from "./programs.js";
 
 const previewResult = "**bold**";
 const backend = {
   bootstrap: Effect.succeed({ notes: [], topics: [] }),
   create: (content, topic) => Effect.succeed({ content, topic }),
   update: (topic, id, content) => Effect.succeed({ topic, id, content }),
+  deleteNote: (topic, id) => Effect.succeed({ topic, id }),
+  deleteTopic: (topic) => Effect.succeed({ topic }),
   openTopic: () => Effect.succeed({ notes: [], topics: [] }),
   openFolder: Effect.succeed(undefined),
   live: (content) => Effect.succeed(content),
@@ -34,6 +36,20 @@ layer(Layer.succeed(Backend, backend))("programs", (it) => {
     Effect.gen(function* () {
       const note = yield* updateNote("folder-id", "note-id", "changed");
       expect(note).toEqual({ topic: "folder-id", id: "note-id", content: "changed" });
+    })
+  );
+
+  it.effect("deletes a note within its folder", () =>
+    Effect.gen(function* () {
+      const result = yield* deleteNote("folder-id", "note-id");
+      expect(result).toEqual({ topic: "folder-id", id: "note-id" });
+    })
+  );
+
+  it.effect("deletes a topic folder by id", () =>
+    Effect.gen(function* () {
+      const result = yield* deleteTopic("folder-id");
+      expect(result).toEqual({ topic: "folder-id" });
     })
   );
 

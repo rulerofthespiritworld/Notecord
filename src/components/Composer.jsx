@@ -9,6 +9,7 @@ import { createEffect } from "solid-js";
  * @property {boolean} busy
  * @property {(value: string) => void} onInput
  * @property {(value: string) => void} onSubmit
+ * @property {(element: HTMLTextAreaElement) => void} [inputRef]
  * @property {() => void} [onSettings]
  * @property {string} [placeholder]
  */
@@ -42,16 +43,25 @@ export function Composer(props) {
     resize();
   }
 
+  function focus() {
+    textarea?.focus();
+    textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
+  }
+
   createEffect(() => {
     props.value;
     resize();
   });
 
+
   return (
     <form class="composer" onSubmit={submit}>
       <div class="input-shell">
         <textarea
-          ref={textarea}
+          ref={(element) => {
+            textarea = element;
+            props.inputRef?.(element);
+          }}
           class="input"
           rows="1"
           placeholder={props.placeholder ?? "whats on your mind..."}

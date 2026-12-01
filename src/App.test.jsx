@@ -162,6 +162,89 @@ describe("App", () => {
     );
   });
 
+  it("confirms before deleting a note through its small button", async () => {
+    tauri.invoke.mockResolvedValue(notebook());
+    render(() => <App />);
+    await screen.findByText("hello");
+    fireEvent.click(screen.getByRole("button", { name: "Delete note" }));
+    expect(screen.getByRole("alertdialog", { name: "Delete message" })).toBeInTheDocument();
+    expect(tauri.invoke).not.toHaveBeenCalledWith("delete_note", expect.anything());
+    tauri.invoke.mockImplementation((command) => {
+      if (command === "delete_note") return Promise.resolve(undefined);
+      return Promise.resolve(notebook());
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByText("hello")).toBeNull());
+    expect(tauri.invoke).toHaveBeenCalledWith("delete_note", { topic: "", id: "note" });
+  });
+
+  it("does not delete when confirmation is cancelled", async () => {
+    tauri.invoke.mockResolvedValue(notebook());
+    render(() => <App />);
+    await screen.findByText("hello");
+    fireEvent.click(screen.getByRole("button", { name: "Delete note" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByText("hello")).toBeInTheDocument();
+    expect(tauri.invoke).not.toHaveBeenCalledWith("delete_note", expect.anything());
+  });
+
+  it("replies to a right-clicked note in the current composer", async () => {
+    tauri.invoke.mockResolvedValue(notebook());
+    render(() => <App />);
+    await screen.findByText("hello");
+    fireEvent.contextMenu(document.querySelector(".message"), { clientX: 80, clientY: 45 });
+    expect(screen.getByRole("menu", { name: "Message actions" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "reply" }));
+    expect(screen.getByRole("textbox")).toHaveValue("> hello\n\n");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("deletes a folder through its header context menu", async () => {
+    const source = note({
+      html: '<a class="wikilink" data-note="Deeplink"><span class="wikilink-name">Deeplink</span></a>',
+    });
+    const current = notebook({ topics: [topic], notes: [source] });
+    tauri.invoke.mockImplementation((command) => {
+      if (command === "delete_topic") return Promise.resolve(notebook());
+      return Promise.resolve(current);
+    });
+    render(() => <App />);
+    fireEvent.click(await screen.findByText("Deeplink", { selector: ".wikilink-name" }));
+    await screen.findByText("#Deeplink");
+    fireEvent.contextMenu(document.querySelector(".topic-name"));
+    expect(screen.getByRole("menu", { name: "Folder actions" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: "delete folder" }));
+    expect(screen.getByRole("alertdialog", { name: "Delete folder" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(document.querySelector(".topic-bar")).toBeNull());
+    expect(tauri.invoke).toHaveBeenCalledWith("delete_topic", { topic: topic.id });
+  });
+
+  it("deletes a deeplink folder directly from a message", async () => {
+    const source = note({
+      html: '<a class="wikilink" data-note="Deeplink"><span class="wikilink-name">Deeplink</span></a>',
+    });
+    const current = notebook({ topics: [topic], notes: [source] });
+    tauri.invoke.mockImplementation((command) => {
+      if (command === "delete_topic") return Promise.resolve(notebook({ notes: [source] }));
+      return Promise.resolve(current);
+    });
+    render(() => <App />);
+    fireEvent.contextMenu(await screen.findByText("Deeplink", { selector: ".wikilink-name" }), {
+      clientX: 88,
+      clientY: 60,
+    });
+    expect(screen.getByRole("menu", { name: "Folder actions" })).toBeInTheDocument();
+    expect(document.querySelector(".topic-bar")).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "delete folder" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(tauri.invoke).toHaveBeenCalledWith("delete_topic", { topic: topic.id })
+    );
+    expect(document.querySelector(".topic-bar")).toBeNull();
+  });
+
   it("persists settings from the composer", async () => {
     tauri.invoke.mockImplementation((command) => {
       if (command === "save_settings") {

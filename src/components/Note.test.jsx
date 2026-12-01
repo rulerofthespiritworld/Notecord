@@ -85,6 +85,26 @@ describe("Note", () => {
     expect(screen.getByRole("button", { name: "Saving..." })).toBeDisabled();
   });
 
+  it("routes wikilink right-clicks to folder actions", () => {
+    const onFolderContextMenu = vi.fn();
+    const onContextMenu = vi.fn();
+    render(() => (
+      <Note
+        {...props({
+          onFolderContextMenu,
+          onContextMenu,
+          note: {
+            ...note,
+            html: '<p><a class="wikilink" data-note="John"><span class="wikilink-name">John</span></a></p>',
+          },
+        })}
+      />
+    ));
+    fireEvent.contextMenu(screen.getByText("John"));
+    expect(onFolderContextMenu).toHaveBeenCalledWith("John", expect.anything());
+    expect(onContextMenu).not.toHaveBeenCalled();
+  });
+
   it("passes wikilink clicks to the app", () => {
     const onOpenLink = vi.fn();
     render(() => (

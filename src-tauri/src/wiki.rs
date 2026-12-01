@@ -110,6 +110,21 @@ pub fn targets(markdown: &str) -> Vec<String> {
     out
 }
 
+pub fn only_target(markdown: &str, target: &str) -> bool {
+    let trimmed = markdown.trim();
+    let mut found = links(trimmed).into_iter();
+    let Some(link) = found.next() else {
+        return false;
+    };
+    if link.start != 0 || link.end != trimmed.len() {
+        return false;
+    }
+    if !link.target.eq_ignore_ascii_case(target) {
+        return false;
+    }
+    found.next().is_none()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,6 +213,22 @@ mod tests {
     #[test]
     fn missing_links_are_empty() {
         assert!(targets("plain text").is_empty());
+    }
+
+    #[test]
+    fn matches_a_link_only_message() {
+        assert!(only_target("[[Notes]]", "Notes"));
+        assert!(only_target("  [[notes]] \n", "Notes"));
+        assert!(only_target("[[Notes|my notes]]", "Notes"));
+    }
+
+    #[test]
+    fn preserves_messages_with_other_content() {
+        assert!(!only_target("hello [[Notes]]", "Notes"));
+        assert!(!only_target("[[Notes]] hello", "Notes"));
+        assert!(!only_target("[[Notes]] [[Other]]", "Notes"));
+        assert!(!only_target("[[Other]]", "Notes"));
+        assert!(!only_target("`[[Notes]]`", "Notes"));
     }
 
     #[test]

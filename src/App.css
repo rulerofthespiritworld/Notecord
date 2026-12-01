@@ -236,6 +236,12 @@ button {
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
 }
 
+.message-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .edit-btn {
   display: grid;
   place-items: center;
@@ -260,6 +266,10 @@ button {
 .edit-btn .icon {
   width: 14px;
   height: 14px;
+}
+
+.delete-btn:hover {
+  color: #e08a8a;
 }
 
 .time {
@@ -353,6 +363,74 @@ button {
 .icon-btn .icon {
   width: 16px;
   height: 16px;
+}
+
+.context-menu {
+  position: fixed;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 156px;
+  padding: 4px;
+  border: 1px solid #2c2c2c;
+  border-radius: 7px;
+  background: #111111;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.65);
+}
+
+.context-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 4px;
+  color: #d0d0d0;
+  font-size: 12px;
+  text-align: left;
+}
+
+.context-item:hover,
+.context-item:focus-visible {
+  background: #242424;
+  color: #ffffff;
+  outline: none;
+}
+
+.context-item .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.context-item.danger {
+  color: #dc8181;
+}
+
+.context-item.danger:hover,
+.context-item.danger:focus-visible {
+  background: #3a2020;
+  color: #ffb3b3;
+}
+
+.delete-dialog {
+  gap: 16px;
+}
+
+.delete-description {
+  margin: 0;
+  color: #9a9a9a;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.btn-danger {
+  background: #983838;
+  color: #ffffff;
+}
+
+.btn-danger:hover {
+  background: #b14444;
 }
 
 .modal-scrim {
