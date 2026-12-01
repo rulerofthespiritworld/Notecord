@@ -30,6 +30,12 @@ export const updateNote = (topic, id, text) =>
     return yield* backend.update(topic, id, content);
   });
 
+export const togglePin = (topic, id) =>
+  Effect.gen(function* () {
+    const backend = yield* Backend;
+    return yield* backend.togglePin(topic, id);
+  });
+
 export const deleteNote = (topic, id) =>
   Effect.gen(function* () {
     const backend = yield* Backend;

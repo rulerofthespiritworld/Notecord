@@ -2,12 +2,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::AppError;
 use crate::settings::{Settings, SettingsFile};
 
 const SETTINGS_FILE: &str = "settings.json";
+const PINS_FILE: &str = ".notecord-pins.json";
 pub const ROOT_ID: &str = "root";
 
 #[derive(Clone, Debug, Serialize)]
@@ -18,6 +19,7 @@ pub struct StoredNote {
     pub created_at: DateTime<Utc>,
     pub file: String,
     pub topic: String,
+    pub pinned: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -46,6 +48,14 @@ pub struct Store {
     root: PathBuf,
     settings: Settings,
     topics: Vec<Topic>,
+    pins: Vec<Pin>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pin {
+    pub topic: String,
+    pub id: String,
 }
 
 fn read_error(cause: std::io::Error) -> AppError {
@@ -119,6 +129,7 @@ impl Store {
             config,
             default_location,
             topics: Vec::new(),
+            pins: Vec::new(),
             root: settings.root_path(),
             settings,
         };
@@ -198,6 +209,7 @@ impl Store {
                 .as_ref()
                 .map(|topic| topic.id.clone())
                 .unwrap_or_default(),
+            pinned: false,
         };
         let path = self.note_path(directory.as_deref(), &file);
         fs::write(path, format!("{content}\n")).map_err(write_error)?;
@@ -237,30 +249,90 @@ impl Store {
             created_at: created_time(&path),
             file: note_id.into(),
             topic: topic_id.unwrap_or("").into(),
+            pinned: self.is_pinned(topic_id.unwrap_or(""), note_id),
         })
     }
 
-    pub fn delete_note(&self, topic_id: Option<&str>, note_id: &str) -> Result<(), AppError> {
+    pub fn toggle_pin(&mut self, topic_id: Option<&str>, note_id: &str) -> Result<(), AppError> {
+        self.existing_path(topic_id, note_id)?;
+        let topic = topic_id.unwrap_or("");
+        let found = self
+            .pins
+            .iter()
+            .position(|pin| pin.topic == topic && pin.id == note_id);
+        if let Some(index) = found {
+            self.pins.remove(index);
+        } else {
+            self.pins.push(Pin {
+                topic: topic.into(),
+                id: note_id.into(),
+            });
+        }
+        self.save_pins()
+    }
+
+    fn is_pinned(&self, topic: &str, id: &str) -> bool {
+        self.pins
+            .iter()
+            .any(|pin| pin.topic == topic && pin.id == id)
+    }
+
+    fn load_pins(&self) -> Result<Vec<Pin>, AppError> {
+        let path = self.root.join(PINS_FILE);
+        if !path.is_file() {
+            return Ok(Vec::new());
+        }
+        let raw = fs::read_to_string(path).map_err(read_error)?;
+        serde_json::from_str(&raw).map_err(|error| AppError::Decode(error.to_string()))
+    }
+
+    fn save_pins(&self) -> Result<(), AppError> {
+        let data = serde_json::to_string_pretty(&self.pins)
+            .map_err(|error| AppError::Write(error.to_string()))?;
+        fs::write(self.root.join(PINS_FILE), data).map_err(write_error)
+    }
+
+    pub fn delete_note(&mut self, topic_id: Option<&str>, note_id: &str) -> Result<(), AppError> {
         let path = self.existing_path(topic_id, note_id)?;
-        fs::remove_file(path).map_err(write_error)
+        fs::remove_file(path).map_err(write_error)?;
+        self.pins
+            .retain(|pin| pin.topic != topic_id.unwrap_or("") || pin.id != note_id);
+        self.save_pins()
     }
 
     pub fn delete_topic(&mut self, topic_id: &str) -> Result<(), AppError> {
         let topic = self
             .topic(topic_id)
             .ok_or_else(|| AppError::NotFound(topic_id.into()))?;
-        let mut linked_files = self.files(None)?;
+        let mut linked_files: Vec<(String, PathBuf)> = self
+            .files(None)?
+            .into_iter()
+            .map(|path| (String::new(), path))
+            .collect();
         for other in self.topics.iter().filter(|item| item.id != topic.id) {
-            linked_files.extend(self.files(Some(&other.id))?);
+            linked_files.extend(
+                self.files(Some(&other.id))?
+                    .into_iter()
+                    .map(|path| (other.id.clone(), path)),
+            );
         }
         fs::remove_dir_all(self.root.join(&topic.directory)).map_err(write_error)?;
-        for path in linked_files {
+        for (other_id, path) in linked_files {
             let content = fs::read_to_string(&path).map_err(read_error)?;
             if crate::wiki::only_target(&content, &topic.name) {
+                let id = path
+                    .file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string();
                 fs::remove_file(path).map_err(write_error)?;
+                self.pins
+                    .retain(|pin| pin.topic != other_id || pin.id != id);
             }
         }
         self.topics.retain(|item| item.id != topic_id);
+        self.pins.retain(|pin| pin.topic != topic_id);
+        self.save_pins()?;
         self.save_topics()
     }
 
@@ -275,8 +347,9 @@ impl Store {
             id: file.clone(),
             content: content.trim_end().into(),
             created_at: created_time(path),
-            file,
+            file: file.clone(),
             topic: topic_id.unwrap_or("").into(),
+            pinned: self.is_pinned(topic_id.unwrap_or(""), &file),
         })
     }
 
@@ -346,6 +419,7 @@ impl Store {
     }
 
     fn reload(&mut self) -> Result<(), AppError> {
+        self.pins = self.load_pins()?;
         let mut topics = Vec::new();
         for entry in fs::read_dir(&self.root).map_err(read_error)? {
             let entry = entry.map_err(read_error)?;
@@ -706,7 +780,7 @@ mod tests {
 
     #[test]
     fn deleting_a_missing_file_is_an_error() {
-        let (_dir, store) = fixture();
+        let (_dir, mut store) = fixture();
         assert!(store.delete_note(None, "missing").is_err());
     }
 
@@ -757,6 +831,53 @@ mod tests {
     fn deleting_a_missing_topic_is_an_error() {
         let (_dir, mut store) = fixture();
         assert!(store.delete_topic("missing").is_err());
+    }
+
+    #[test]
+    fn pins_persist_and_toggle_off() {
+        let (dir, mut store) = fixture();
+        store.add(None, "pin me", Some("stamp")).unwrap();
+        store.toggle_pin(None, "stamp").unwrap();
+        let path = store.existing_path(None, "stamp").unwrap();
+        assert!(store.read(None, &path).unwrap().pinned);
+        let reopened = Store::open(dir.path().join("config"), dir.path().join("docs")).unwrap();
+        assert!(reopened.read(None, &path).unwrap().pinned);
+        store.toggle_pin(None, "stamp").unwrap();
+        assert!(!store.read(None, &path).unwrap().pinned);
+    }
+
+    #[test]
+    fn pins_are_scoped_to_their_folder() {
+        let (_dir, mut store) = fixture();
+        let topic = store.ensure_topic("Notes").unwrap();
+        store.add(None, "root", Some("stamp")).unwrap();
+        store.add(Some(&topic.id), "nested", Some("stamp")).unwrap();
+        store.toggle_pin(None, "stamp").unwrap();
+        let nested = store.existing_path(Some(&topic.id), "stamp").unwrap();
+        assert!(!store.read(Some(&topic.id), &nested).unwrap().pinned);
+    }
+
+    #[test]
+    fn missing_notes_cannot_be_pinned() {
+        let (_dir, mut store) = fixture();
+        assert!(store.toggle_pin(None, "missing").is_err());
+        assert!(store.load_pins().unwrap().is_empty());
+    }
+
+    #[test]
+    fn deleting_notes_and_folders_removes_their_pins() {
+        let (_dir, mut store) = fixture();
+        let topic = store.ensure_topic("Notes").unwrap();
+        store.add(None, "root", Some("root-stamp")).unwrap();
+        store
+            .add(Some(&topic.id), "nested", Some("nested-stamp"))
+            .unwrap();
+        store.toggle_pin(None, "root-stamp").unwrap();
+        store.toggle_pin(Some(&topic.id), "nested-stamp").unwrap();
+        store.delete_note(None, "root-stamp").unwrap();
+        assert!(store.load_pins().unwrap().len() == 1);
+        store.delete_topic(&topic.id).unwrap();
+        assert!(store.load_pins().unwrap().is_empty());
     }
 
     #[test]

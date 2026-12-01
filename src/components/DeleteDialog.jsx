@@ -19,7 +19,7 @@ export function DeleteDialog(props) {
               Cancel
             </button>
             <button class="btn btn-danger" type="button" onClick={props.onConfirm} disabled={props.busy}>
-              {props.busy ? "Deleting..." : "Delete"}
+              {props.busy ? "Deleting..." : props.folder ? "Delete folder" : "Delete message"}
             </button>
           </div>
         </div>

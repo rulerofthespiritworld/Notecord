@@ -22,8 +22,11 @@ Every message is one plain `.md` file. Filenames and deeplink folder timestamps 
 ## Interface
 
 - The root page is a single message feed and composer.
-- A deeplink page uses the same feed and composer.
-- Its small bar has a back arrow and `#Name` on the left, and the folder’s formatted creation timestamp on the right.
+- The root page has a **notecord** topbar; deeplink pages keep their name and formatted creation timestamp.
+- Pin or unpin any message from its hover controls or right-click menu.
+- The topbar and composer pin buttons open the current folder’s pinned messages, like Discord. Click a pinned entry to jump to its message.
+- Pin records live in `.notecord-pins.json`, outside the markdown files.
+- Its small bar has a back arrow and `#Name` on the left, and the folder’s formatted creation timestamp and pin button on the right.
 - Settings sit in the composer, next to the send button.
 - Settings change the root folder name, parent location, and timestamp format. Existing notes are not moved.
 - Markdown editing, `#tags`, code highlighting, tables, task lists, and diagrams are supported.

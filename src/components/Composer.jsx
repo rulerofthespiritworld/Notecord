@@ -1,5 +1,5 @@
 import { Icon } from "solid-heroicons";
-import { paperAirplane } from "solid-heroicons/solid-mini";
+import { mapPin, paperAirplane } from "solid-heroicons/solid-mini";
 import { cog_6Tooth } from "solid-heroicons/outline";
 import { createEffect } from "solid-js";
 
@@ -9,8 +9,9 @@ import { createEffect } from "solid-js";
  * @property {boolean} busy
  * @property {(value: string) => void} onInput
  * @property {(value: string) => void} onSubmit
- * @property {(element: HTMLTextAreaElement) => void} [inputRef]
  * @property {() => void} [onSettings]
+ * @property {() => void} [onPins]
+ * @property {boolean} [pinsOpen]
  * @property {string} [placeholder]
  */
 
@@ -43,11 +44,6 @@ export function Composer(props) {
     resize();
   }
 
-  function focus() {
-    textarea?.focus();
-    textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
-  }
-
   createEffect(() => {
     props.value;
     resize();
@@ -58,10 +54,7 @@ export function Composer(props) {
     <form class="composer" onSubmit={submit}>
       <div class="input-shell">
         <textarea
-          ref={(element) => {
-            textarea = element;
-            props.inputRef?.(element);
-          }}
+          ref={textarea}
           class="input"
           rows="1"
           placeholder={props.placeholder ?? "whats on your mind..."}
@@ -79,6 +72,17 @@ export function Composer(props) {
           onClick={props.onSettings}
         >
           <Icon path={cog_6Tooth} class="icon send-icon" />
+        </button>
+
+        <button
+          class="send composer-pin"
+          classList={{ active: props.pinsOpen }}
+          type="button"
+          title="Pinned messages"
+          aria-label="Open pinned messages"
+          onClick={props.onPins}
+        >
+          <Icon path={mapPin} class="icon send-icon" />
         </button>
 
         <button

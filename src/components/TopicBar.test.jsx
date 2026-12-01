@@ -19,6 +19,17 @@ describe("TopicBar", () => {
     expect(document.querySelector(".topic-stamp")).toHaveTextContent("01/12/2026 16:10:41");
   });
 
+  it("shows the lowercase root title and pin button", () => {
+    const onPins = vi.fn();
+    render(() => <TopicBar open root pinCount={2} pinsOpen onPins={onPins} />);
+    expect(screen.getByText("notecord")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Back to notes" })).toBeNull();
+    expect(document.querySelector(".topic-stamp")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Pinned messages" }));
+    expect(onPins).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("2")).toBeInTheDocument();
+  });
+
   it("goes back without any extra page chrome", () => {
     const onBack = vi.fn();
     render(() => <TopicBar open topic="Notes" onBack={onBack} />);

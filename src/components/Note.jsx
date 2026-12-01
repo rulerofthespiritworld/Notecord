@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
 import { Icon } from "solid-heroicons";
-import { pencilSquare, trash } from "solid-heroicons/solid-mini";
+import { mapPin, pencilSquare, trash } from "solid-heroicons/solid-mini";
 
 import { clock, fullStamp, parseDate } from "../lib/format.js";
 import { NoteEditor } from "./NoteEditor.jsx";
@@ -14,6 +14,7 @@ import { NoteText } from "./NoteText.jsx";
  * @property {() => void} onEdit
  * @property {() => void} onCancel
  * @property {(content: string) => void} onSave
+ * @property {() => void} [onPin]
  * @property {() => void} [onDelete]
  * @property {(event: MouseEvent) => void} [onContextMenu]
  * @property {(target: string, event: MouseEvent) => void} [onFolderContextMenu]
@@ -39,7 +40,13 @@ export function Note(props) {
   }
 
   return (
-    <article class="message" classList={{ editing: props.editing }} onContextMenu={context}>
+    <article
+      class="message"
+      classList={{ editing: props.editing }}
+      data-note-id={props.note.id}
+      data-note-topic={props.note.topic}
+      onContextMenu={context}
+    >
       <header class="message-head">
         <div class="avatar" style={{ background: props.note.author.gradient }}>
           {props.note.author.name[0]}
@@ -61,6 +68,16 @@ export function Note(props) {
 
         <Show when={!props.editing}>
           <div class="message-actions">
+            <button
+              class="edit-btn pin-btn"
+              classList={{ pinned: props.note.pinned }}
+              type="button"
+              title={props.note.pinned ? "Unpin message" : "Pin message"}
+              aria-label={props.note.pinned ? "Unpin message" : "Pin message"}
+              onClick={props.onPin}
+            >
+              <Icon path={mapPin} class="icon" />
+            </button>
             <button
               class="edit-btn"
               type="button"

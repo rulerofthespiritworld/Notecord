@@ -23,6 +23,7 @@ import { Schema } from "effect";
  * @property {string} body
  * @property {string[]} tags
  * @property {string[]} links
+ * @property {boolean} pinned
  * @property {string} html
  * @property {string} createdAt
  * @property {Author} author
@@ -56,6 +57,7 @@ export const NoteSchema = Schema.Struct({
   body: Schema.String,
   tags: Schema.Array(Schema.String),
   links: Schema.Array(Schema.String),
+  pinned: Schema.Boolean,
   html: Schema.String,
   createdAt: Schema.String,
   author: AuthorSchema,

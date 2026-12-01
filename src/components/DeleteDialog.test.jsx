@@ -34,7 +34,7 @@ describe("DeleteDialog", () => {
     const onConfirm = vi.fn();
     const onCancel = vi.fn();
     render(() => <DeleteDialog {...props({ onConfirm, onCancel })} />);
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete message" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(onCancel).toHaveBeenCalledTimes(1);

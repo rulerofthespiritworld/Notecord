@@ -86,6 +86,14 @@ fn open_folder(state: State<'_, AppState>) -> Result<(), AppError> {
 }
 
 #[tauri::command]
+fn toggle_pin(state: State<'_, AppState>, topic: String, id: String) -> Result<Notebook, AppError> {
+    with_store(&state, |store| {
+        store.toggle_pin(Some(topic.as_str()).filter(|value| !value.is_empty()), &id)?;
+        model::notebook(store)
+    })
+}
+
+#[tauri::command]
 fn delete_note(state: State<'_, AppState>, topic: String, id: String) -> Result<(), AppError> {
     with_store(&state, |store| {
         store.delete_note(Some(topic.as_str()).filter(|value| !value.is_empty()), &id)
@@ -138,6 +146,7 @@ pub fn run() {
             bootstrap,
             create_note,
             update_note,
+            toggle_pin,
             delete_note,
             delete_topic,
             open_topic,

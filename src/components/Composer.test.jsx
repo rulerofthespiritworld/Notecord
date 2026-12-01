@@ -12,6 +12,8 @@ function Harness(props) {
       busy={props.busy ?? false}
       onInput={setValue}
       onSubmit={props.onSubmit}
+      onPins={props.onPins}
+      pinsOpen={props.pinsOpen}
       placeholder={props.placeholder}
     />
   );
@@ -54,6 +56,13 @@ describe("Composer", () => {
     render(() => <Harness initial="   " onSubmit={onSubmit} />);
     fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("toggles pinned messages beside settings", () => {
+    const onPins = vi.fn();
+    render(() => <Harness initial="" onPins={onPins} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open pinned messages" }));
+    expect(onPins).toHaveBeenCalledTimes(1);
   });
 
   it("disables send while busy", () => {

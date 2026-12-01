@@ -25,6 +25,7 @@ const note = (overrides = {}) => ({
   body: "hello",
   tags: [],
   links: [],
+  pinned: false,
   html: "<p>hello</p>",
   createdAt: "01_12_2026_16_10_41",
   author: AUTHOR,
@@ -111,7 +112,7 @@ describe("App", () => {
     fireEvent.click(await screen.findByText("Deeplink", { selector: ".wikilink-name" }));
     await screen.findByText("#Deeplink");
     fireEvent.click(screen.getByRole("button", { name: "Back to notes" }));
-    expect(document.querySelector(".topic-bar")).toBeNull();
+    expect(document.querySelector(".topic-name")).toHaveTextContent("notecord");
   });
 
   it("keeps a new deeplink message in the current root stream", async () => {
@@ -133,7 +134,7 @@ describe("App", () => {
     fireEvent.input(screen.getByRole("textbox"), { target: { value: "[[Deeplink]]" } });
     fireEvent.click(screen.getByRole("button", { name: "Send note" }));
     expect(await screen.findByText("Deeplink", { selector: ".wikilink-name" })).toBeInTheDocument();
-    expect(document.querySelector(".topic-bar")).toBeNull();
+    expect(document.querySelector(".topic-name")).toHaveTextContent("notecord");
     fireEvent.click(screen.getByText("Deeplink", { selector: ".wikilink-name" }));
     expect(await screen.findByText("#Deeplink")).toBeInTheDocument();
   });
@@ -173,7 +174,7 @@ describe("App", () => {
       if (command === "delete_note") return Promise.resolve(undefined);
       return Promise.resolve(notebook());
     });
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete message" }));
     await waitFor(() => expect(screen.queryByText("hello")).toBeNull());
     expect(tauri.invoke).toHaveBeenCalledWith("delete_note", { topic: "", id: "note" });
   });
@@ -189,15 +190,14 @@ describe("App", () => {
     expect(tauri.invoke).not.toHaveBeenCalledWith("delete_note", expect.anything());
   });
 
-  it("replies to a right-clicked note in the current composer", async () => {
+  it("shows only delete message when right-clicking a note", async () => {
     tauri.invoke.mockResolvedValue(notebook());
     render(() => <App />);
     await screen.findByText("hello");
     fireEvent.contextMenu(document.querySelector(".message"), { clientX: 80, clientY: 45 });
     expect(screen.getByRole("menu", { name: "Message actions" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("menuitem", { name: "reply" }));
-    expect(screen.getByRole("textbox")).toHaveValue("> hello\n\n");
-    expect(screen.queryByRole("menu")).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "delete message" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "reply" })).toBeNull();
   });
 
   it("deletes a folder through its header context menu", async () => {
@@ -216,8 +216,8 @@ describe("App", () => {
     expect(screen.getByRole("menu", { name: "Folder actions" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("menuitem", { name: "delete folder" }));
     expect(screen.getByRole("alertdialog", { name: "Delete folder" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(document.querySelector(".topic-bar")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Delete folder" }));
+    await waitFor(() => expect(document.querySelector(".topic-name")).toHaveTextContent("notecord"));
     expect(tauri.invoke).toHaveBeenCalledWith("delete_topic", { topic: topic.id });
   });
 
@@ -236,13 +236,69 @@ describe("App", () => {
       clientY: 60,
     });
     expect(screen.getByRole("menu", { name: "Folder actions" })).toBeInTheDocument();
-    expect(document.querySelector(".topic-bar")).toBeNull();
+    expect(document.querySelector(".topic-name")).toHaveTextContent("notecord");
     fireEvent.click(screen.getByRole("menuitem", { name: "delete folder" }));
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete folder" }));
     await waitFor(() =>
       expect(tauri.invoke).toHaveBeenCalledWith("delete_topic", { topic: topic.id })
     );
-    expect(document.querySelector(".topic-bar")).toBeNull();
+    expect(document.querySelector(".topic-name")).toHaveTextContent("notecord");
+  });
+
+  it("shows notecord on the root topbar without navigation or timestamp", async () => {
+    tauri.invoke.mockResolvedValue(notebook());
+    render(() => <App />);
+    await screen.findByText("hello");
+    expect(document.querySelector(".topic-name")).toHaveTextContent("notecord");
+    expect(screen.queryByRole("button", { name: "Back to notes" })).toBeNull();
+    expect(document.querySelector(".topic-stamp")).toBeNull();
+    expect(screen.getByRole("button", { name: "Pinned messages" })).toBeInTheDocument();
+  });
+
+  it("shows the saved content after editing a root message", async () => {
+    tauri.invoke.mockImplementation((command, args) => {
+      if (command === "update_note") {
+        return Promise.resolve(note({
+          content: args.content,
+          body: args.content,
+          html: `<p>${args.content}</p>`,
+        }));
+      }
+      if (command === "render_live") return Promise.resolve(args.content);
+      return Promise.resolve(notebook());
+    });
+    render(() => <App />);
+    await screen.findByText("hello");
+    fireEvent.click(screen.getByRole("button", { name: "Edit note" }));
+    const editor = document.querySelector(".edit-shell");
+    editor.textContent = "changed message";
+    fireEvent.input(editor);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("changed message")).toBeInTheDocument();
+    expect(screen.queryByText("hello")).toBeNull();
+  });
+
+  it("pins and unpins messages through the topbar panel", async () => {
+    let pinned = false;
+    tauri.invoke.mockImplementation((command, args) => {
+      if (command === "toggle_pin") {
+        pinned = !pinned;
+        return Promise.resolve(notebook({ notes: [note({ pinned })] }));
+      }
+      if (command === "toggle_pin") return Promise.resolve(notebook());
+      return Promise.resolve(notebook({ notes: [note({ pinned })] }));
+    });
+    render(() => <App />);
+    await screen.findByText("hello");
+    fireEvent.click(screen.getByRole("button", { name: "Pin message" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Unpin message" })).toBeInTheDocument());
+    expect(tauri.invoke).toHaveBeenCalledWith("toggle_pin", { topic: "", id: "note" });
+    expect(document.querySelector(".pin-count")).toHaveTextContent("1");
+    fireEvent.click(screen.getByRole("button", { name: "Pinned messages" }));
+    expect(screen.getByRole("region", { name: "Pinned messages" })).toHaveTextContent("hello");
+    fireEvent.click(screen.getByRole("button", { name: "Unpin note" }));
+    await waitFor(() => expect(document.querySelector(".pin-count")).toBeNull());
+    expect(screen.getByText("no pinned messages in this folder")).toBeInTheDocument();
   });
 
   it("persists settings from the composer", async () => {

@@ -16,6 +16,9 @@ import { NotebookSchema, NoteSchema } from "./model.js";
  * @property {() => Effect.Effect<import("./model.js").Notebook, BackendFailure | DecodeFailure>} bootstrap
  * @property {(content: string, topic: string, stamp: string | null) => Effect.Effect<import("./model.js").Note, BackendFailure | DecodeFailure>} create
  * @property {(topic: string, id: string, content: string) => Effect.Effect<import("./model.js").Note, BackendFailure | DecodeFailure>} update
+ * @property {(topic: string, id: string) => Effect.Effect<import("./model.js").Notebook, BackendFailure | DecodeFailure>} togglePin
+ * @property {(topic: string, id: string) => Effect.Effect<void, BackendFailure>} deleteNote
+ * @property {(topic: string) => Effect.Effect<import("./model.js").Notebook, BackendFailure | DecodeFailure>} deleteTopic
  * @property {(name: string) => Effect.Effect<import("./model.js").Notebook, BackendFailure | DecodeFailure>} openTopic
  * @property {(topic: string) => Effect.Effect<import("./model.js").Note[], BackendFailure | DecodeFailure>} topicNotes
  * @property {(input: SettingsInput) => Effect.Effect<import("./model.js").Notebook, BackendFailure | DecodeFailure>} saveSettings
@@ -98,6 +101,7 @@ export const TauriBackend = Layer.succeed(Backend, {
       const raw = yield* request("update_note", { topic, id, content });
       return yield* decode(NoteSchema, raw);
     }),
+  togglePin: (topic, id) => call("toggle_pin", { topic, id }),
   deleteNote: (topic, id) =>
     Effect.gen(function* () {
       yield* request("delete_note", { topic, id });
@@ -140,6 +144,7 @@ export const UnavailableBackend = Layer.succeed(Backend, {
   bootstrap: unavailable(),
   create: unavailable,
   update: unavailable,
+  togglePin: unavailable,
   deleteNote: unavailable,
   deleteTopic: unavailable,
   openTopic: unavailable,

@@ -14,6 +14,7 @@ const note = {
   tags: ["work"],
   html: "<p>hello</p>",
   links: [],
+  pinned: false,
   createdAt,
   author: { name: "Notecord", gradient: "linear-gradient(#000, #111)" },
 };

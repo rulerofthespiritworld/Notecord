@@ -5,6 +5,7 @@ import { ContextMenu } from "./components/ContextMenu.jsx";
 import { DeleteDialog } from "./components/DeleteDialog.jsx";
 import { ErrorBanner } from "./components/ErrorBanner.jsx";
 import { Note } from "./components/Note.jsx";
+import { PinnedPanel } from "./components/PinnedPanel.jsx";
 import { SettingsDialog } from "./components/SettingsDialog.jsx";
 import { TopicBar } from "./components/TopicBar.jsx";
 import { failureMessage } from "./lib/errors.js";
@@ -16,9 +17,9 @@ import {
   openFolder,
   openTopic as followTopic,
   saveSettings as persistSettings,
+  togglePin,
   updateNote,
 } from "./lib/programs.js";
-import { replyDraft } from "./lib/reply.js";
 import { runResult } from "./lib/runtime.js";
 
 export default function App() {
@@ -32,8 +33,8 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [menu, setMenu] = createSignal(null);
   const [deleting, setDeleting] = createSignal(null);
+  const [pinsOpen, setPinsOpen] = createSignal(false);
   let scroller;
-  let composerInput;
 
   const topic = () => {
     const current = view();
@@ -49,6 +50,8 @@ export default function App() {
     const current = topic();
     return current ? `write in #${current.name}...` : "whats on your mind...";
   };
+
+  const pinned = () => feed().filter((note) => note.pinned);
 
   function scrollToBottom() {
     if (scroller) scroller.scrollTop = scroller.scrollHeight;
@@ -74,6 +77,7 @@ export default function App() {
   function back() {
     setView({ kind: "root" });
     setEditingId(null);
+    setPinsOpen(false);
   }
 
   async function openTopic(raw) {
@@ -87,6 +91,7 @@ export default function App() {
     );
     setEditingId(null);
     if (match) setView({ kind: "topic", ...match });
+    setPinsOpen(false);
   }
 
   async function send(content) {
@@ -110,7 +115,7 @@ export default function App() {
     setNotebook((book) => ({
       ...book,
       notes: book.notes.map((note) =>
-        note.topic === view().id && note.id === id ? result.value : note
+        note.topic === result.value.topic && note.id === result.value.id ? result.value : note
       ),
     }));
     setEditingId(null);
@@ -144,15 +149,19 @@ export default function App() {
     setDeleting({ kind, target });
   }
 
-  function reply() {
-    const current = menu();
-    if (!current || current.kind !== "note") return;
-    setDraft((previous) => replyDraft(current.target, previous));
-    setMenu(null);
-    queueMicrotask(() => {
-      composerInput?.focus();
-      composerInput?.setSelectionRange(composerInput.value.length, composerInput.value.length);
-    });
+  async function toggleMessagePin(note) {
+    const result = await runResult(togglePin(note.topic, note.id));
+    if (!result.ok) return report(result.error);
+    setNotebook(result.value);
+  }
+
+  function jumpToNote(note) {
+    setPinsOpen(false);
+    if (!scroller) return;
+    const target = [...scroller.querySelectorAll(".message")].find(
+      (element) => element.dataset.noteId === note.id && element.dataset.noteTopic === note.topic
+    );
+    target?.scrollIntoView?.({ block: "center", behavior: "smooth" });
   }
 
   async function confirmDelete() {
@@ -231,11 +240,23 @@ export default function App() {
         <div class="app">
           <main class="main">
             <TopicBar
-              open={view().kind === "topic"}
+              open
+              root={view().kind === "root"}
               topic={topic()?.name}
               stamp={topic()?.stamp}
+              pinCount={pinned().length}
+              pinsOpen={pinsOpen()}
               onBack={back}
+              onPins={() => setPinsOpen((open) => !open)}
               onContextMenu={(event) => openMenu(event, "topic", topic())}
+            />
+
+            <PinnedPanel
+              open={pinsOpen()}
+              notes={pinned()}
+              onClose={() => setPinsOpen(false)}
+              onSelect={jumpToNote}
+              onUnpin={toggleMessagePin}
             />
 
             <div class="messages" ref={scroller}>
@@ -256,6 +277,7 @@ export default function App() {
                     onCancel={() => setEditingId(null)}
                     onSave={(content) => save(note.id, content)}
                     onOpenLink={openTopic}
+                    onPin={() => toggleMessagePin(note)}
                     onDelete={() => requestDelete("note", note)}
                     onContextMenu={(event) => openMenu(event, "note", note)}
                     onFolderContextMenu={openLinkedFolderMenu}
@@ -270,13 +292,14 @@ export default function App() {
                 onDismiss={() => setFailure(null)}
               />
               <Composer
-                inputRef={(element) => { composerInput = element; }}
                 value={draft()}
                 busy={pending()}
                 placeholder={placeholder()}
                 onInput={setDraft}
                 onSubmit={send}
                 onSettings={() => setSettingsOpen(true)}
+                onPins={() => setPinsOpen((open) => !open)}
+                pinsOpen={pinsOpen()}
               />
             </div>
           </main>
@@ -287,7 +310,8 @@ export default function App() {
                 x={current().x}
                 y={current().y}
                 folder={current().kind === "topic"}
-                onReply={reply}
+                pinned={current().kind === "note" && current().target.pinned}
+                onPin={() => toggleMessagePin(current().target)}
                 onDelete={() => requestDelete(current().kind, current().target)}
                 onClose={() => setMenu(null)}
               />

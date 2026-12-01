@@ -7,18 +7,18 @@ const props = (overrides = {}) => ({
   x: 20,
   y: 30,
   folder: false,
-  onReply: () => {},
   onDelete: () => {},
   onClose: () => {},
   ...overrides,
 });
 
 describe("ContextMenu", () => {
-  it("shows reply and delete for messages", () => {
+  it("shows pin and delete actions for messages", () => {
     render(() => <ContextMenu {...props()} />);
     expect(screen.getByRole("menu", { name: "Message actions" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "reply" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "delete" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "pin message" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "delete message" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "reply" })).toBeNull();
   });
 
   it("shows folder deletion without a reply action", () => {
@@ -28,25 +28,21 @@ describe("ContextMenu", () => {
     expect(screen.queryByRole("menuitem", { name: "reply" })).toBeNull();
   });
 
+  it("offers unpin for a pinned message", () => {
+    render(() => <ContextMenu {...props({ pinned: true })} />);
+    expect(screen.getByRole("menuitem", { name: "unpin message" })).toBeInTheDocument();
+  });
+
   it("uses the pointer position", () => {
     render(() => <ContextMenu {...props({ x: 73, y: 41 })} />);
     expect(screen.getByRole("menu")).toHaveStyle({ left: "73px", top: "41px" });
-  });
-
-  it("replies and closes", () => {
-    const onReply = vi.fn();
-    const onClose = vi.fn();
-    render(() => <ContextMenu {...props({ onReply, onClose })} />);
-    fireEvent.click(screen.getByRole("menuitem", { name: "reply" }));
-    expect(onReply).toHaveBeenCalledTimes(1);
-    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("deletes and closes", () => {
     const onDelete = vi.fn();
     const onClose = vi.fn();
     render(() => <ContextMenu {...props({ onDelete, onClose })} />);
-    fireEvent.click(screen.getByRole("menuitem", { name: "delete" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "delete message" }));
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
